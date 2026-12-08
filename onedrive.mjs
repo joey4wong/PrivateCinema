@@ -16,7 +16,11 @@ async function get(url,retry=true){const r=await fetch(url,{headers:{Authorizati
   if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
-  const items=[],query=`$select=${FIELDS}&$expand=thumbnails`;
+  // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.
+  let query=`$select=${FIELDS},video&$expand=thumbnails`;
+  try{await get(`${API}/shares/${shareId(link)}/driveitem/children?$top=1&${query}`);}
+  catch(e){if(!/HTTP 400/.test(String(e?.message)))throw e;query=`$select=${FIELDS}&$expand=thumbnails`;}
+  const items=[];
   async function walk(start,depth){let next=start;
     while(next){const data=await get(next);for(const item of data.value||[]){
       if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))items.push(item);
@@ -27,6 +31,7 @@ export async function listShare(link){
   return items;
 }
 export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
+export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.video.duration)/1000:0;
 export const downloadUrl=item=>item['@content.downloadUrl']||'';
 
 // Range-based source for Movi Player. Refreshes expiring, preauthenticated URLs without exposing a permanent link.

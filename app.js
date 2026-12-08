@@ -1,8 +1,10 @@
 import {decryptCatalog,decryptImage} from './crypto.mjs';
-import {listShare,thumbnail,downloadUrl} from './onedrive.mjs';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs';
+import {findScene,makeClient,parseFilename} from './vmg.mjs';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false;
+let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
+const catalog=makeClient();
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
 const allowedUrl=value=>{if(typeof value!=='string'||!value)return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
@@ -17,6 +19,7 @@ function render(){
   const q=search.value.trim().toLocaleLowerCase();const shown=entries.filter(x=>x.title.toLocaleLowerCase().includes(q)||x.subtitle?.toLocaleLowerCase().includes(q));
   for(const url of posterUrls)URL.revokeObjectURL(url);posterUrls=[];grid.replaceChildren();
   for(const item of shown){
+    const wrap=document.createElement('div');wrap.className='card-wrap';
     const card=document.createElement('button');card.className='card';card.type='button';card.setAttribute('aria-label',`Play ${item.title}`);
     const poster=document.createElement('div');poster.className='poster';poster.append(fallback());
     if(item.poster&&item.posterKind==='encrypted'&&coverKey){const img=document.createElement('img');img.alt='';img.loading='lazy';
@@ -24,13 +27,19 @@ function render(){
       img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
       poster.replaceChildren(img);observer.observe(img);
     }else if(item.poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
-      img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
+      img.onerror=()=>{if(item.posterKind==='official'&&item.fallback.poster&&img.src!==allowedUrl(item.fallback.poster)){img.src=allowedUrl(item.fallback.poster);return;}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
     const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
     const sub=document.createElement('div');sub.className='card-sub';sub.textContent=item.subtitle||'';
-    card.append(poster,title,sub);card.addEventListener('click',()=>play(item));grid.append(card);
+    card.append(poster,title,sub);card.addEventListener('click',()=>play(item));wrap.append(card);
+    if(item.match?.candidates?.length&&(item.match.status==='ambiguous'||item.manual)){
+      const choose=document.createElement('button');choose.type='button';choose.className='choose';
+      choose.textContent=item.manual?'Change cover':`Choose cover · ${item.match.candidates.length} matches`;
+      choose.addEventListener('click',()=>openPicker(item));wrap.append(choose);
+    }
+    grid.append(wrap);
   }
   $('count').textContent=`${entries.length} ${entries.length===1?'video':'videos'}`;
-  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':metadataConnected?'Peach metadata connected':'OneDrive previews · Peach not connected';
+  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':metadataConnected?'Peach metadata connected':matchStatus;
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No matching videos':'Your library is ready';
   empty.querySelector('p').textContent=q?'Try another search.':'No videos have been connected yet. This page contains no media or account information.';
 }
@@ -81,9 +90,56 @@ async function play(item){
     el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;el.play().catch(()=>{});
   }
 }
+// ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----
+const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v1:';
+function applyScene(item,scene){item.scene=scene;item.title=scene.title;item.poster=scene.poster||item.fallback.poster;item.posterKind='official';
+  item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
+function resetScene(item){item.scene=null;item.title=item.fallback.title;item.subtitle=item.fallback.subtitle;item.poster=item.fallback.poster;item.posterKind='onedrive';}
+const store={get(k,s=localStorage){try{return JSON.parse(s.getItem(k));}catch{return null;}},set(k,v,s=localStorage){try{s.setItem(k,JSON.stringify(v));}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
+function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.resolve(0);
+  return new Promise(resolve=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;
+    const done=d=>{clearTimeout(t);v.removeAttribute('src');v.load();resolve(d);};
+    const t=setTimeout(()=>done(0),15000);v.onloadedmetadata=()=>done(Number.isFinite(v.duration)?v.duration:0);v.onerror=()=>done(0);v.src=url;});}
+async function matchOne(item){
+  const file=item.driveItem,choice=store.get(CHOICE+file.id);
+  const cacheKey=CACHE+file.id+':'+file.size;let result=store.get(cacheKey,sessionStorage);
+  if(!result){
+    result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
+    if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
+    store.set(cacheKey,result,sessionStorage);
+  }
+  item.match=result;item.manual=false;
+  if(choice?.slug){const picked=result.candidates?.find(c=>c.slug===choice.slug)||(result.scene?.slug===choice.slug?result.scene:null)||await catalog.scene(choice.site,choice.slug).catch(()=>null);
+    if(picked){applyScene(item,picked);item.manual=true;if(!result.candidates?.length&&result.scene)item.match={...result,candidates:[result.scene]};return;}}
+  if(result.status==='matched')applyScene(item,result.scene);
+}
+async function enrich(){
+  const todo=entries.filter(e=>parseFilename(e.driveItem.name).site);let done=0,failed=0;
+  const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
+    matchStatus=done<todo.length?`Matching official covers… ${done}/${todo.length}`:`${ok} of ${entries.length} with official covers`+(need?` · ${need} need a choice`:'')+(failed?` · ${failed} lookup failed`:'');render();};
+  update();const queue=[...todo];
+  await Promise.all(Array.from({length:3},async()=>{for(let item;(item=queue.shift());){
+    try{await matchOne(item);}catch{failed++;}done++;update();}}));
+}
+function openPicker(item){
+  const list=$('pickerList');list.replaceChildren();$('pickerTitle').textContent=item.fallback.title;
+  for(const c of item.match.candidates){
+    const b=document.createElement('button');b.type='button';b.className='pick'+(item.scene?.slug===c.slug?' current':'');
+    const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(c.thumb||c.poster);
+    const t=document.createElement('div');t.className='pick-title';t.textContent=c.title;
+    const m=document.createElement('div');m.className='pick-meta';m.textContent=[c.label,c.date,c.runLength,c.performers.join(', ')].filter(Boolean).join(' · ');
+    b.append(img,t,m);b.addEventListener('click',()=>{store.set(CHOICE+item.driveItem.id,{site:c.site,slug:c.slug});applyScene(item,c);item.manual=true;closePicker();render();});
+    list.append(b);
+  }
+  const reset=document.createElement('button');reset.type='button';reset.className='pick-reset';reset.textContent='None of these · keep OneDrive preview';
+  reset.addEventListener('click',()=>{store.del(CHOICE+item.driveItem.id);resetScene(item);item.manual=false;if(item.match.status==='matched')applyScene(item,item.match.scene);closePicker();render();});
+  list.append(reset);$('picker').hidden=false;document.body.style.overflow='hidden';$('pickerClose').focus();
+}
+function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
+$('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
 function close(){loadVersion++;if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!overlay.hidden)close();});search.addEventListener('input',render);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();});search.addEventListener('input',render);
 $('unlockForm').addEventListener('submit',async e=>{
   e.preventDefault();const input=$('password');$('unlockError').textContent='';$('unlockBtn').disabled=true;
   try{
@@ -97,9 +153,11 @@ $('unlockForm').addEventListener('submit',async e=>{
     entries=driveItems.map(file=>{
       const match=metadataFor(file.name,metadata);
       return {id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
-        poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file};
+        poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
+        fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
     });
     input.value='';$('unlock').hidden=true;$('library').hidden=false;render();
+    if(!metadataConnected)enrich();
   }catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
   finally{$('unlockBtn').disabled=false;}
 });

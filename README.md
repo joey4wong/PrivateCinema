@@ -5,7 +5,9 @@ A minimal, independent poster wall for one read-only OneDrive shared folder. The
 ## How it works
 
 - On unlock, the browser decrypts `private/connection.enc.json` using the site password, then lists only the shared folder through Microsoft's anonymous-share API. The link and Badger token stay in browser memory; neither is sent to this site or included in public source code.
-- It displays OneDrive's video thumbnails immediately. A verified encrypted Peach catalog, if later exported, can replace individual titles and covers. Ambiguous matches are rejected rather than assigning the wrong cover.
+- Official covers: after unlocking, the browser reads each filename (label, release date, performer, scene words) and queries the label's public catalog (`www.<label>.com/graphql`) for Vixen Media Group labels: Blacked, Blacked Raw, Tushy, Tushy Raw, Vixen, Deeper, Slayed, Milfy, Wifey. This mirrors Peach's `western_artwork.py`; no Peach install or API key. A scene is accepted only when exactly one candidate fits; keywords (e.g. a category) and the video duration break ties. Remaining ties show a "Choose cover" picker; choices are kept in this browser's localStorage. See `vmg.mjs`.
+- Best filename: `BlackedRaw.YY.MM.DD.Performer.Name.Scene.Title.mp4`. Label + release date is the most reliable signal.
+- It displays OneDrive's video thumbnails immediately and falls back to them. A verified encrypted Peach catalog, if later exported, can replace individual titles and covers. Ambiguous matches are rejected rather than assigning the wrong cover.
 - Clicking a OneDrive card uses the browser's native video player with its temporary preauthenticated URL. On a load error, the site re-lists the shared folder once to refresh that URL. No video is copied to GitHub Pages. The demo retains the pinned Movi Player.
 - `setup.html` is a local browser-side tool for making a password-encrypted share configuration. Its output alone is published; never publish the input link or password.
 - `?demo=1` uses an unrelated public sample to test the UI without accessing the shared folder.
