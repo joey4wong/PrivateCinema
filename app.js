@@ -58,4 +58,7 @@ try {
     poster: safeMediaUrl(item.poster), video: safeMediaUrl(item.video)
   }));
 } catch (error) { $('status').textContent = 'Catalog unavailable'; console.error(error); }
+if (new URLSearchParams(location.search).get('demo') === '1') {
+  entries = [{title: 'Playback demo', subtitle: 'Sample video · no personal media', poster: '', video: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'}];
+}
 render();
