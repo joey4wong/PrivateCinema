@@ -26,6 +26,13 @@ export async function decryptCatalog(envelope, password) {
   const salt = fromB64(envelope.salt), iv = fromB64(envelope.iv);
   if (salt.length !== 16 || iv.length !== 12) throw new Error('Invalid catalog');
   const key = await deriveKey(password, salt, envelope.iterations);
+  return decryptWithKey(envelope, key);
+}
+/** Decrypt with a previously derived (non-extractable) key, e.g. one remembered on this device. */
+export async function decryptWithKey(envelope, key) {
+  if (envelope?.version !== 1 || envelope.kdf !== 'PBKDF2-SHA256') throw new Error('Unsupported catalog format');
+  const iv = fromB64(envelope.iv);
+  if (iv.length !== 12) throw new Error('Invalid catalog');
   const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv}, key, fromB64(envelope.data));
   const items = JSON.parse(decoder.decode(plain));
   if (!Array.isArray(items)) throw new Error('Invalid catalog');

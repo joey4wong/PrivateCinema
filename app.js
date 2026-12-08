@@ -1,4 +1,4 @@
-import {decryptCatalog,decryptImage} from './crypto.mjs';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs';
 import {findScene,makeClient,parseFilename} from './vmg.mjs';
 const $ = id => document.getElementById(id);
@@ -145,30 +145,47 @@ search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();s
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();});search.addEventListener('input',render);
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
+// Remember this device: keep the derived AES keys (non-extractable CryptoKey) in IndexedDB.
+// The password itself is never stored; the keys cannot be exported, only used by this site.
+const KEYDB='private-cinema',KEYSTORE='keys';
+function keyDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(KEYDB,1);r.onupgradeneeded=()=>r.result.createObjectStore(KEYSTORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+async function keyOp(mode,fn){const db=await keyDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(KEYSTORE,mode),req=fn(tx.objectStore(KEYSTORE));tx.oncomplete=()=>resolve(req?.result);tx.onerror=tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
+const rememberKeys=v=>keyOp('readwrite',s=>s.put(v,'device')).catch(()=>{});
+const recallKeys=()=>keyOp('readonly',s=>s.get('device')).catch(()=>null);
+const forgetKeys=()=>keyOp('readwrite',s=>s.delete('device')).catch(()=>{});
+
+async function getEnvelope(name,required){const r=await fetch(`./private/${name}`,{cache:'no-store'});if(r.ok)return r.json();if(required)throw new Error('Connection unavailable');return null;}
+// open with either a typed password or remembered keys; returns the keys to remember.
+async function openLibrary({password,keys}){
+  const connEnv=await getEnvelope('connection.enc.json',true),catEnv=await getEnvelope('catalog.enc.json',false);
+  const open=(env,saved)=>keys?(saved&&saved.salt===env.salt?decryptWithKey(env,saved.key):Promise.reject(new Error('Key changed'))):decryptCatalog(env,password);
+  const connection=await open(connEnv,keys?.connection);shareLink=connection.items?.[0]?.url;
+  if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
+  let metadata=[],catKey=null;
+  if(catEnv){const result=await open(catEnv,keys?.catalog);metadata=result.items;coverKey=result.key;metadataConnected=true;catKey={salt:catEnv.salt,key:result.key};}
+  driveItems=await listShare(shareLink);
+  entries=driveItems.map(file=>{
+    const match=metadataFor(file.name,metadata);
+    return {id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
+      poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
+      fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
+  });
+  $('unlock').hidden=true;$('library').hidden=false;render();
+  if(!metadataConnected)enrich();
+  return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};
+}
 $('unlockForm').addEventListener('submit',async e=>{
   e.preventDefault();const input=$('password');$('unlockError').textContent='';$('unlockBtn').disabled=true;
-  try{
-    const response=await fetch('./private/connection.enc.json',{cache:'no-store'});if(!response.ok)throw new Error('Connection unavailable');
-    const connection=await decryptCatalog(await response.json(),input.value);shareLink=connection.items?.[0]?.url;
-    if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
-    let metadata=[];
-    const mr=await fetch('./private/catalog.enc.json',{cache:'no-store'});
-    if(mr.ok){const result=await decryptCatalog(await mr.json(),input.value);metadata=result.items;coverKey=result.key;metadataConnected=true;}
-    driveItems=await listShare(shareLink);
-    entries=driveItems.map(file=>{
-      const match=metadataFor(file.name,metadata);
-      return {id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
-        poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
-        fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
-    });
-    input.value='';$('unlock').hidden=true;$('library').hidden=false;render();
-    if(!metadataConnected)enrich();
-  }catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
+  try{const keys=await openLibrary({password:input.value});input.value='';await rememberKeys(keys);}
+  catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
   finally{$('unlockBtn').disabled=false;}
 });
 async function init(){if(demo){entries=[sample];$('library').hidden=false;render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
-    if(response.ok){$('unlock').hidden=false;$('library').hidden=true;return;}
+    if(response.ok){
+      const keys=await recallKeys();
+      if(keys?.connection){try{await openLibrary({keys});return;}catch(e){if(e?.name==='OperationError'||e?.message==='Key changed')await forgetKeys();}}
+      $('unlock').hidden=false;$('library').hidden=true;return;}
   }catch{}
   $('library').hidden=false;render();
 }

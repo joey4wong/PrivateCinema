@@ -22,6 +22,10 @@ node scripts/export-peach.mjs --url http://127.0.0.1:8900 --password-file /priva
 
 The exporter preserves an existing encrypted connection file when replacing the metadata snapshot. Do not run this step until the Peach library is configured.
 
+## Remembered device
+
+After one successful unlock, the browser keeps the derived AES keys as non-extractable `CryptoKey` objects in IndexedDB (`private-cinema`), never the password. Refreshing opens the library directly, so the password form (and the password manager's save prompt) does not reappear. Changing the password/config invalidates the remembered keys automatically. To lock a device again, clear this site's data in the browser.
+
 ## Security limit
 
 GitHub Pages is public. The password encrypts the share link, optional titles and posters, but is client-side protection rather than server authentication. Anyone who obtains the underlying anonymous OneDrive link can open it independently of this site. A strong password and keeping the link private are essential. `noindex` only discourages search engines.
