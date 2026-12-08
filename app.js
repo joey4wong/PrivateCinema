@@ -2,9 +2,10 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=19';
+import {signIn,finishSignIn,signedIn,deleteItem} from './msauth.mjs?v=20';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-let lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
+let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
 const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
@@ -34,6 +35,8 @@ function render(){
       img.onerror=()=>{if(item.posterKind==='official'&&item.fallback.poster&&img.src!==allowedUrl(item.fallback.poster)){img.src=allowedUrl(item.fallback.poster);return;}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
     const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
+    if(item.driveItem){const del=document.createElement('button');del.type='button';del.className='card-del';del.title='Delete from OneDrive';del.setAttribute('aria-label',`Delete ${item.title}`);del.innerHTML=TRASH;
+      del.addEventListener('click',e=>{e.stopPropagation();removeVideo(item,wrap);});wrap.append(del);}
     grid.append(wrap);
   }
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q||filter?'No results':'No videos';
@@ -50,7 +53,7 @@ const observer=new IntersectionObserver(async records=>{
 },{rootMargin:'300px'});
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
-  const version=++loadVersion;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
+  const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
     if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
@@ -142,7 +145,7 @@ function openPicker(item){
 }
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
-function close(){loadVersion++;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
 // Search: a glass magnifier that expands into a field.
 const bar=$('searchbar'),toggle=$('searchToggle');
 function setSearch(open){bar.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));search.tabIndex=open?0:-1;if(open)setTimeout(()=>search.focus(),60);}
@@ -170,7 +173,7 @@ async function openLibrary({password,keys}){
   if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
   let metadata=[],catKey=null;
   if(catEnv){const result=await open(catEnv,keys?.catalog);metadata=result.items;coverKey=result.key;metadataConnected=true;catKey={salt:catEnv.salt,key:result.key};}
-  const build=()=>{entries=driveItems.map(file=>{
+  const build=()=>{entries=driveItems.filter(file=>!deleted.has(file.id)).map(file=>{
     const match=metadataFor(file.name,metadata);
     const item={id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
       poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
@@ -188,6 +191,7 @@ async function openLibrary({password,keys}){
   finally{listing=null;}lastLoad=Date.now();
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
   build();
+  if(afterOpen){const f=afterOpen;afterOpen=null;f();}
   if(!metadataConnected)enrich();
   return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};
 }
@@ -247,7 +251,10 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(t instanceof HTMLButtonElement)t.blur();const v=player;
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
-async function init(){if(demo){entries=[sample];$('library').hidden=false;render();return;}
+async function init(){let pending=null;
+  try{const done=await finishSignIn();pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
+  if(pending)afterOpen=()=>{const item=entries.find(x=>x.driveItem?.id===pending.id);if(item)removeVideo(item);else toast('That video is no longer in the library.');};
+  if(demo){entries=[sample];$('library').hidden=false;render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
     if(response.ok){
       const keys=await recallKeys();
@@ -256,4 +263,25 @@ async function init(){if(demo){entries=[sample];$('library').hidden=false;render
   }catch{}
   $('library').hidden=false;render();
 }
+// ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
+const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let afterOpen=null;
+function toast(text){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
+  n.textContent=text;n.classList.remove('show');void n.offsetWidth;n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),3200);}
+async function removeVideo(item,wrap){
+  const file=item.driveItem;if(!file||deleted.has(file.id))return;
+  const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
+  if(!signedIn()){signIn({id:file.id});return;}
+  deleted.add(file.id);if(current===item)close();
+  const finish=()=>{entries=entries.filter(x=>x!==item);driveItems=driveItems.filter(x=>x.id!==file.id);
+    const saved=store.get(LIST);if(saved?.items)store.set(LIST,{...saved,items:saved.items.filter(x=>x.id!==file.id)});render();};
+  if(wrap){wrap.classList.add('removing');setTimeout(finish,260);}else finish();
+  try{await deleteItem(driveId,file.id);toast(`Deleted “${item.title}”`);}
+  catch(e){deleted.delete(file.id);
+    if(!entries.includes(item)){entries.push(item);if(!driveItems.some(x=>x.id===file.id))driveItems.push(file);const saved=store.get(LIST);if(saved?.items&&!saved.items.some(x=>x.id===file.id))store.set(LIST,{...saved,items:[...saved.items,(({'@content.downloadUrl':_,...rest})=>rest)(file)]});}
+    render();
+    if(e?.status===401){signIn({id:file.id});return;}
+    toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
+}
+$('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});
 init();

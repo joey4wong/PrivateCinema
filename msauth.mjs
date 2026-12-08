@@ -1,0 +1,64 @@
+// Microsoft sign-in (PKCE, personal accounts) used only for deleting files from OneDrive.
+// Reading and playback still use the shared link. Tokens stay in this browser's localStorage.
+const CLIENT_ID='025753ee-01cf-486d-a3af-277ff916cf9d';
+const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0';
+const SCOPES='Files.ReadWrite offline_access openid profile';
+const TOKENS='pc:ms:tokens',PKCE='pc:ms:pkce',PENDING='pc:ms:pending';
+const REDIRECT=()=>location.origin+location.pathname;
+const b64url=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
+const load=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}};
+
+export async function signIn(pending){
+  const verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+  const state=b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem(PKCE,JSON.stringify({verifier,state}));
+  if(pending)sessionStorage.setItem(PENDING,JSON.stringify(pending));
+  const q=new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:REDIRECT(),scope:SCOPES,
+    code_challenge:challenge,code_challenge_method:'S256',state,prompt:'select_account'});
+  location.assign(`${AUTH}/authorize?${q}`);
+}
+async function tokenRequest(params){
+  const r=await fetch(`${AUTH}/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:CLIENT_ID,scope:SCOPES,...params})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token)throw new Error(j.error_description?.split('\n')[0]||`Sign-in failed (HTTP ${r.status})`);
+  const t={access:j.access_token,refresh:j.refresh_token,scope:j.scope||'',exp:Date.now()+(j.expires_in-120)*1000};
+  localStorage.setItem(TOKENS,JSON.stringify(t));return t.access;
+}
+// Call on load. Returns {pending} after a sign-in redirect, null otherwise.
+export async function finishSignIn(){
+  const q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return null;
+  history.replaceState(null,'',REDIRECT());
+  const pkce=JSON.parse(sessionStorage.getItem(PKCE)||'null');
+  const pending=JSON.parse(sessionStorage.getItem(PENDING)||'null');
+  sessionStorage.removeItem(PKCE);sessionStorage.removeItem(PENDING);
+  if(q.has('error'))throw new Error(q.get('error_description')||'Sign-in was cancelled.');
+  if(!pkce||pkce.state!==q.get('state'))throw new Error('Sign-in was interrupted. Try again.');
+  await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:pkce.verifier});
+  return {pending};
+}
+let refreshing=null;
+export async function accessToken(){
+  const t=load(TOKENS);if(!t?.access)return null;
+  if(t.exp>Date.now())return t.access;
+  if(!t.refresh){localStorage.removeItem(TOKENS);return null;}
+  refreshing||=tokenRequest({grant_type:'refresh_token',refresh_token:t.refresh})
+    .catch(()=>{localStorage.removeItem(TOKENS);return null;}).finally(()=>{refreshing=null;});
+  return refreshing;
+}
+export const signedIn=()=>!!load(TOKENS)?.access;
+export function signOut(){localStorage.removeItem(TOKENS);}
+
+// Moves the file to the OneDrive recycle bin. Throws {status} on failure; status 401 means sign in again.
+export async function deleteItem(driveId,itemId){
+  let tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
+  const url=`https://graph.microsoft.com/v1.0/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`;
+  let r=await fetch(url,{method:'DELETE',headers:{Authorization:'Bearer '+tok}});
+  if(r.status===401){const t=load(TOKENS);if(t){t.exp=0;localStorage.setItem(TOKENS,JSON.stringify(t));}
+    tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
+    r=await fetch(url,{method:'DELETE',headers:{Authorization:'Bearer '+tok}});}
+  if(r.status===404)return; // already gone
+  if(!r.ok){if(r.status===401)signOut();throw Object.assign(new Error(`Delete failed (HTTP ${r.status})`),{status:r.status});}
+}
