@@ -1,7 +1,7 @@
 // ThePornDB lookup for labels outside Vixen Media Group, modelled on Peach's western lookup:
 // label + release date + scene words from the filename, one unique verified match or nothing.
 // The API token lives only in this browser's localStorage and is sent only to api.theporndb.net.
-import {words,seconds} from './vmg.mjs?v=16';
+import {words,seconds} from './vmg.mjs?v=17';
 export const KEY='pc:tpdb:key';
 const NOISE=new Set(['xxx','4k','8k','2160p','1080p','720p','480p','uhd','fhd','hd','sd','hdr','web','dl','webdl','webrip','hevc','h264','h265','x264','x265','mp4','mkv','mov','m4v','60fps','30fps','prt','ktr']);
 const API='https://api.theporndb.net';
@@ -31,7 +31,7 @@ function publicScene(n){
 export function makeTpdbClient(getKey,fetchImpl=globalThis.fetch.bind(globalThis)){
   return {async search(params){
     const key=getKey();if(!key)throw new Error('No ThePornDB key');
-    const r=await fetchImpl(`${API}/scenes?${new URLSearchParams({...params,per_page:'50'})}`,{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+    const r=await fetchImpl(`${API}/scenes?${new URLSearchParams({...params,per_page:'25'})}`,{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
     if(!r.ok)throw new Error(`ThePornDB HTTP ${r.status}`);
     const j=await r.json();if(!Array.isArray(j.data))throw new Error('ThePornDB error');return j.data;}};
 }

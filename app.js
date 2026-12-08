@@ -1,7 +1,7 @@
-import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=16';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=16';
-import {findScene,makeClient,parseFilename} from './vmg.mjs?v=16';
-import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=16';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=17';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=17';
+import {findScene,makeClient,parseFilename} from './vmg.mjs?v=17';
+import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=17';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
