@@ -1,10 +1,14 @@
-import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=13';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=13';
-import {findScene,makeClient,parseFilename} from './vmg.mjs?v=13';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=16';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=16';
+import {findScene,makeClient,parseFilename} from './vmg.mjs?v=16';
+import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=16';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
 const catalog=makeClient();
+(()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
+const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
+const tpdb=makeTpdbClient(tpdbKey);
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
 const allowedUrl=value=>{if(typeof value!=='string'||!value)return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
@@ -98,6 +102,7 @@ async function matchOne(item){
   const cacheKey=CACHE+file.id+':'+file.size+':'+file.name;let result=store.get(cacheKey,sessionStorage);
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
+    if(result.status==='unsupported'&&tpdbKey())result=await findTpdbScene(file.name,tpdb);
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
     store.set(cacheKey,result,sessionStorage);
   }
@@ -107,7 +112,7 @@ async function matchOne(item){
   if(result.status==='matched')applyScene(item,result.scene);
 }
 async function enrich(){
-  const todo=entries.filter(e=>parseFilename(e.driveItem.name).site);let done=0,failed=0;
+  const todo=entries.filter(e=>parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label));let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
     matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');render();};
   update();const queue=[...todo];
