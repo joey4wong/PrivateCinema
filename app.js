@@ -1,10 +1,10 @@
-import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=17';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=17';
-import {findScene,makeClient,parseFilename} from './vmg.mjs?v=17';
-import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=17';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=18';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=18';
+import {findScene,makeClient,parseFilename} from './vmg.mjs?v=18';
+import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=18';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
+let lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
 const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
@@ -52,7 +52,10 @@ const observer=new IntersectionObserver(async records=>{
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
   const version=++loadVersion;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
-  const file=item.driveItem,url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
+  let file=item.driveItem;
+  if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
+    if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
+  const url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
   message('Loading player…');
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
@@ -88,7 +91,12 @@ async function play(item){
   }
 }
 // ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----
-const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v1:';
+const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
+// Matches persist across visits (localStorage). Key includes id, size and name, so renames re-match.
+// Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
+const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
+function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
+  const ttl=v.result.status==='matched'?30*864e5:864e5;return Date.now()-v.t<ttl?v.result:null;}
 function applyScene(item,scene){item.scene=scene;item.title=scene.title;item.poster=scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
 function resetScene(item){item.scene=null;item.title=item.fallback.title;item.subtitle=item.fallback.subtitle;item.poster=item.fallback.poster;item.posterKind='onedrive';}
@@ -99,12 +107,12 @@ function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.
     const t=setTimeout(()=>done(0),15000);v.onloadedmetadata=()=>done(Number.isFinite(v.duration)?v.duration:0);v.onerror=()=>done(0);v.src=url;});}
 async function matchOne(item){
   const file=item.driveItem,choice=null;
-  const cacheKey=CACHE+file.id+':'+file.size+':'+file.name;let result=store.get(cacheKey,sessionStorage);
+  let result=cachedMatch(file);
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
     if(result.status==='unsupported'&&tpdbKey())result=await findTpdbScene(file.name,tpdb);
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
-    store.set(cacheKey,result,sessionStorage);
+    store.set(matchKey(file),{t:Date.now(),result});
   }
   item.match=result;item.manual=false;
   if(choice?.slug){const picked=result.candidates?.find(c=>c.slug===choice.slug)||(result.scene?.slug===choice.slug?result.scene:null)||await catalog.scene(choice.site,choice.slug).catch(()=>null);
@@ -112,11 +120,11 @@ async function matchOne(item){
   if(result.status==='matched')applyScene(item,result.scene);
 }
 async function enrich(){
-  const todo=entries.filter(e=>parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label));let done=0,failed=0;
+  const todo=entries.filter(e=>!e.cached&&(parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
     matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');render();};
   update();const queue=[...todo];
-  await Promise.all(Array.from({length:3},async()=>{for(let item;(item=queue.shift());){
+  await Promise.all(Array.from({length:6},async()=>{for(let item;(item=queue.shift());){
     try{await matchOne(item);}catch{failed++;}done++;update();}}));
 }
 function openPicker(item){
@@ -152,7 +160,7 @@ function keyDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(KE
 async function keyOp(mode,fn){const db=await keyDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(KEYSTORE,mode),req=fn(tx.objectStore(KEYSTORE));tx.oncomplete=()=>resolve(req?.result);tx.onerror=tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
 const rememberKeys=v=>keyOp('readwrite',s=>s.put(v,'device')).catch(()=>{});
 const recallKeys=()=>Promise.race([keyOp('readonly',s=>s.get('device')),new Promise(r=>setTimeout(()=>r(null),3000))]).catch(()=>null);
-const forgetKeys=()=>keyOp('readwrite',s=>s.delete('device')).catch(()=>{});
+const forgetKeys=()=>{store.del(LIST);return keyOp('readwrite',s=>s.delete('device')).catch(()=>{});};
 
 async function getEnvelope(name,required){const r=await fetch(`./private/${name}`,{cache:'no-store'});if(r.ok)return r.json();if(required)throw new Error('Connection unavailable');return null;}
 // open with either a typed password or remembered keys; returns the keys to remember.
@@ -163,14 +171,24 @@ async function openLibrary({password,keys}){
   if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
   let metadata=[],catKey=null;
   if(catEnv){const result=await open(catEnv,keys?.catalog);metadata=result.items;coverKey=result.key;metadataConnected=true;catKey={salt:catEnv.salt,key:result.key};}
-  driveItems=await listShare(shareLink);
-  entries=driveItems.map(file=>{
+  const build=()=>{entries=driveItems.map(file=>{
     const match=metadataFor(file.name,metadata);
-    return {id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
+    const item={id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
       poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
       fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
-  });
-  $('unlock').hidden=true;$('library').hidden=false;render();
+    if(!metadataConnected){const hit=cachedMatch(file);if(hit){item.match=hit;item.cached=true;if(hit.status==='matched')applyScene(item,hit.scene);}}
+    return item;
+  });$('unlock').hidden=true;$('library').hidden=false;render();};
+  // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
+  const saved=store.get(LIST);
+  if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
+  const shownCached=!!(saved?.link===shareLink&&entries.length);
+  listing=listShare(shareLink);
+  try{driveItems=await listing;}
+  catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
+  finally{listing=null;}lastLoad=Date.now();
+  store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
+  build();
   if(!metadataConnected)enrich();
   return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};
 }
@@ -180,7 +198,6 @@ $('unlockForm').addEventListener('submit',async e=>{
   catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
   finally{$('unlockBtn').disabled=false;}
 });
-let lastLoad=0;
 document.addEventListener('visibilitychange',async()=>{if(document.hidden||demo||!shareLink||Date.now()-lastLoad<15000)return;lastLoad=Date.now();try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}});
 async function init(){if(demo){entries=[sample];$('library').hidden=false;render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});

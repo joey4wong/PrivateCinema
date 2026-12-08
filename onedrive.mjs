@@ -17,18 +17,25 @@ async function get(url,retry=true){const r=await fetch(url,{headers:{Authorizati
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
   // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.
+  // No separate probe request: try the full query on the root listing and retry without it on HTTP 400.
   let query=`$select=${FIELDS},video&$expand=thumbnails`;
-  try{await get(`${API}/shares/${shareId(link)}/driveitem/children?$top=1&${query}`);}
-  catch(e){if(!/HTTP 400/.test(String(e?.message)))throw e;query=`$select=${FIELDS}&$expand=thumbnails`;}
-  const items=[];
-  async function walk(start,depth){let next=start;
-    while(next){const data=await get(next);for(const item of data.value||[]){
-      if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))items.push(item);
-      else if(item.folder&&depth<4&&item.parentReference?.driveId)await walk(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`,depth+1);
-    }next=data['@odata.nextLink'];}
+  const root=()=>`${API}/shares/${shareId(link)}/driveitem/children?$top=500&${query}`;
+  let first;
+  try{first=await get(root());}
+  catch(e){if(!/HTTP 400/.test(String(e?.message)))throw e;query=`$select=${FIELDS}&$expand=thumbnails`;first=await get(root());}
+  // Subfolders are listed in parallel; results keep folder order.
+  async function walk(data,depth){const out=[];
+    while(data){const parts=[];
+      for(const item of data.value||[]){
+        if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))parts.push([item]);
+        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1)));
+      }
+      for(const part of await Promise.all(parts))out.push(...part);
+      data=data['@odata.nextLink']?await get(data['@odata.nextLink']):null;
+    }
+    return out;
   }
-  await walk(`${API}/shares/${shareId(link)}/driveitem/children?$top=500&${query}`,0);
-  return items;
+  return walk(first,0);
 }
 export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
 export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.video.duration)/1000:0;
