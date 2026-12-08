@@ -1,7 +1,7 @@
 // Anonymous read-only access to one shared OneDrive folder. No account credentials or file mutations.
 const API='https://my.microsoftpersonalcontent.com/_api/v2.0';
 const APP='5cbed6ac-a083-4e14-b191-b4ba07653de2';
-const FIELDS='id,name,size,file,folder,parentReference,@content.downloadUrl';
+const FIELDS='id,name,size,createdDateTime,file,folder,parentReference,@content.downloadUrl';
 let cachedToken=null,expires=0,inflight=null;
 function shareId(link){const b=new TextEncoder().encode(link.trim());let s='';for(const n of b)s+=String.fromCharCode(n);return 'u!'+btoa(s).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');}
 async function token(force=false){
