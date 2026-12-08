@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#101014">
+  <title>Private Cinema</title>
+  <link rel="stylesheet" href="./styles.css?v=1">
+  <script type="module" src="./app.js?v=1"></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span>PRIVATE CINEMA</span></div><span class="top-note">A personal video library</span></header>
+  <main class="wrap">
+    <div class="heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1>Library</h1></div><span class="count" id="count" aria-live="polite"></span></div>
+    <div class="toolbar"><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search titles" autocomplete="off" aria-label="Search titles"></label><span class="status" id="status"></span></div>
+    <section id="grid" class="grid" aria-label="Video library"></section>
+    <section id="empty" class="empty" hidden><div class="empty-icon" aria-hidden="true">▣</div><h2>Your library is ready</h2><p>No videos have been connected yet. This page contains no media or account information.</p></section>
+  </main>
+  <div class="overlay" id="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><h2 id="playerTitle"></h2><button id="close" class="close" aria-label="Close player">✕</button></div><div class="video-wrap"><video id="player" controls playsinline preload="metadata" controlsList="nodownload"></video><div class="player-message" id="playerMessage" hidden></div></div></div></div>
+  <footer>Private Cinema · Your media stays where you keep it.</footer>
+</body>
+</html>
