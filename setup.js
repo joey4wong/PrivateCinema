@@ -1,4 +1,4 @@
-import {encryptCatalog} from './crypto.mjs';
+import {encryptCatalog} from './crypto.mjs?v=13';
 const form=document.getElementById('form');
 form.addEventListener('submit',async e=>{e.preventDefault();const link=document.getElementById('link').value.trim();const pass=document.getElementById('pass');
   const error=document.getElementById('error');error.textContent='';

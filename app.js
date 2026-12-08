@@ -1,6 +1,6 @@
-import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs';
-import {findScene,makeClient,parseFilename} from './vmg.mjs';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=13';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=13';
+import {findScene,makeClient,parseFilename} from './vmg.mjs?v=13';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -148,10 +148,10 @@ $('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)
 // Remember this device: keep the derived AES keys (non-extractable CryptoKey) in IndexedDB.
 // The password itself is never stored; the keys cannot be exported, only used by this site.
 const KEYDB='private-cinema',KEYSTORE='keys';
-function keyDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(KEYDB,1);r.onupgradeneeded=()=>r.result.createObjectStore(KEYSTORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+function keyDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(KEYDB,2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(KEYSTORE))r.result.createObjectStore(KEYSTORE);};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Key store blocked'));});}
 async function keyOp(mode,fn){const db=await keyDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(KEYSTORE,mode),req=fn(tx.objectStore(KEYSTORE));tx.oncomplete=()=>resolve(req?.result);tx.onerror=tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
 const rememberKeys=v=>keyOp('readwrite',s=>s.put(v,'device')).catch(()=>{});
-const recallKeys=()=>keyOp('readonly',s=>s.get('device')).catch(()=>null);
+const recallKeys=()=>Promise.race([keyOp('readonly',s=>s.get('device')),new Promise(r=>setTimeout(()=>r(null),3000))]).catch(()=>null);
 const forgetKeys=()=>keyOp('readwrite',s=>s.delete('device')).catch(()=>{});
 
 async function getEnvelope(name,required){const r=await fetch(`./private/${name}`,{cache:'no-store'});if(r.ok)return r.json();if(required)throw new Error('Connection unavailable');return null;}
