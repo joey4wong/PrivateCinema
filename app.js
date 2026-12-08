@@ -31,11 +31,6 @@ function render(){
     const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
     const sub=document.createElement('div');sub.className='card-sub';sub.textContent=item.subtitle||'';
     card.append(poster,title,sub);card.addEventListener('click',()=>play(item));wrap.append(card);
-    if(item.match?.candidates?.length&&(item.match.status==='ambiguous'||item.manual)){
-      const choose=document.createElement('button');choose.type='button';choose.className='choose';
-      choose.textContent=item.manual?'Change cover':`Choose cover (${item.match.candidates.length})`;
-      choose.addEventListener('click',()=>openPicker(item));wrap.append(choose);
-    }
     grid.append(wrap);
   }
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No results':'No videos';
