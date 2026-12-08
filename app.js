@@ -60,7 +60,7 @@ async function play(item){
       if(refreshed){message('Could not play this video. Its format or OneDrive link may be unavailable.');return;}
       refreshed=true;const position=el.currentTime;
       try{
-        driveItems=await listShare(shareLink);
+        driveItems=await listShare(shareLink);lastLoad=Date.now();
         const fresh=driveItems.find(x=>x.id===file.id),newUrl=fresh&&downloadUrl(fresh);
         if(!newUrl||version!==loadVersion)throw new Error('Video URL unavailable');
         el.src=newUrl;
@@ -94,8 +94,8 @@ function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.
     const done=d=>{clearTimeout(t);v.removeAttribute('src');v.load();resolve(d);};
     const t=setTimeout(()=>done(0),15000);v.onloadedmetadata=()=>done(Number.isFinite(v.duration)?v.duration:0);v.onerror=()=>done(0);v.src=url;});}
 async function matchOne(item){
-  const file=item.driveItem,choice=store.get(CHOICE+file.id);
-  const cacheKey=CACHE+file.id+':'+file.size;let result=store.get(cacheKey,sessionStorage);
+  const file=item.driveItem,choice=null;
+  const cacheKey=CACHE+file.id+':'+file.size+':'+file.name;let result=store.get(cacheKey,sessionStorage);
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
@@ -175,6 +175,8 @@ $('unlockForm').addEventListener('submit',async e=>{
   catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
   finally{$('unlockBtn').disabled=false;}
 });
+let lastLoad=0;
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||demo||!shareLink||Date.now()-lastLoad<15000)return;lastLoad=Date.now();try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}});
 async function init(){if(demo){entries=[sample];$('library').hidden=false;render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
     if(response.ok){
