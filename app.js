@@ -1,8 +1,8 @@
 import {decryptCatalog,decryptImage} from './crypto.mjs';
-import {listShare,thumbnail,downloadUrl,OneDriveSource} from './onedrive.mjs';
+import {listShare,thumbnail,downloadUrl} from './onedrive.mjs';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[];
+let entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false;
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
 const allowedUrl=value=>{if(typeof value!=='string'||!value)return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
@@ -30,7 +30,7 @@ function render(){
     card.append(poster,title,sub);card.addEventListener('click',()=>play(item));grid.append(card);
   }
   $('count').textContent=`${entries.length} ${entries.length===1?'video':'videos'}`;
-  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':'';
+  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':metadataConnected?'Peach metadata connected':'OneDrive previews · Peach not connected';
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No matching videos':'Your library is ready';
   empty.querySelector('p').textContent=q?'Try another search.':'No videos have been connected yet. This page contains no media or account information.';
 }
@@ -48,14 +48,32 @@ async function play(item){
   const version=++loadVersion;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   const file=item.driveItem,url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
   message('Loading player…');
+  // Let the browser request OneDrive's preauthenticated URL directly. The custom
+  // Range adapter can stall at 00:00 even when the same URL plays natively.
+  if(file){
+    const el=document.createElement('video');el.controls=true;el.playsInline=true;el.preload='metadata';
+    let refreshed=false;
+    el.addEventListener('error',async()=>{
+      if(version!==loadVersion)return;
+      if(refreshed){message('Could not play this video. Its format or OneDrive link may be unavailable.');return;}
+      refreshed=true;const position=el.currentTime;
+      try{
+        driveItems=await listShare(shareLink);
+        const fresh=driveItems.find(x=>x.id===file.id),newUrl=fresh&&downloadUrl(fresh);
+        if(!newUrl||version!==loadVersion)throw new Error('Video URL unavailable');
+        el.src=newUrl;
+        if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});
+        el.play().catch(()=>{});
+      }catch{if(version===loadVersion)message('Could not refresh this video from OneDrive.');}
+    });
+    el.src=url;host.replaceChildren(el);player=el;el.play().catch(()=>{});return;
+  }
   try{
     await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),12000))]);
     await customElements.whenDefined('movi-player');if(version!==loadVersion)return;
     const el=document.createElement('movi-player');el.setAttribute('controls','');el.setAttribute('fallback','native');el.setAttribute('playsinline','');
     host.replaceChildren(el);player=el;
-    if(file)el.sourceAdapter=new OneDriveSource(file,async()=>{
-      driveItems=await listShare(shareLink);const fresh=driveItems.find(x=>x.id===file.id);return fresh?downloadUrl(fresh):'';
-    });else el.src=url;
+    el.src=url;
     el.play().catch(()=>{});
   }catch{
     if(version!==loadVersion)return;
@@ -74,7 +92,7 @@ $('unlockForm').addEventListener('submit',async e=>{
     if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
     let metadata=[];
     const mr=await fetch('./private/catalog.enc.json',{cache:'no-store'});
-    if(mr.ok){const result=await decryptCatalog(await mr.json(),input.value);metadata=result.items;coverKey=result.key;}
+    if(mr.ok){const result=await decryptCatalog(await mr.json(),input.value);metadata=result.items;coverKey=result.key;metadataConnected=true;}
     driveItems=await listShare(shareLink);
     entries=driveItems.map(file=>{
       const match=metadataFor(file.name,metadata);

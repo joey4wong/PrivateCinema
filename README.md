@@ -6,7 +6,7 @@ A minimal, independent poster wall for one read-only OneDrive shared folder. The
 
 - On unlock, the browser decrypts `private/connection.enc.json` using the site password, then lists only the shared folder through Microsoft's anonymous-share API. The link and Badger token stay in browser memory; neither is sent to this site or included in public source code.
 - It displays OneDrive's video thumbnails immediately. A verified encrypted Peach catalog, if later exported, can replace individual titles and covers. Ambiguous matches are rejected rather than assigning the wrong cover.
-- Clicking a card starts the pinned, self-hosted Movi Player with a OneDrive Range source that refreshes expired download URLs. No video is copied to GitHub Pages. The player needs the shared host to continue allowing CORS and byte ranges.
+- Clicking a OneDrive card uses the browser's native video player with its temporary preauthenticated URL. On a load error, the site re-lists the shared folder once to refresh that URL. No video is copied to GitHub Pages. The demo retains the pinned Movi Player.
 - `setup.html` is a local browser-side tool for making a password-encrypted share configuration. Its output alone is published; never publish the input link or password.
 - `?demo=1` uses an unrelated public sample to test the UI without accessing the shared folder.
 
