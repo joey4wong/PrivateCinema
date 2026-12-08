@@ -70,3 +70,16 @@ export async function restoreItem(driveId,itemId){
     {method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:'{}'});
   if(!r.ok)throw Object.assign(new Error(`Restore failed (HTTP ${r.status})`),{status:r.status});
 }
+
+// Small JSON files in this app's own OneDrive folder (Apps/<app name>).
+export async function readAppFile(name){
+  const tok=await accessToken();if(!tok)return null;
+  const r=await fetch(`https://graph.microsoft.com/v1.0/me/drive/special/approot:/${encodeURIComponent(name)}:/content`,{headers:{Authorization:'Bearer '+tok}});
+  if(r.status===404)return null;if(!r.ok)throw new Error(`Read failed (HTTP ${r.status})`);return r.json();
+}
+export async function writeAppFile(name,data){
+  const tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
+  const r=await fetch(`https://graph.microsoft.com/v1.0/me/drive/special/approot:/${encodeURIComponent(name)}:/content`,
+    {method:'PUT',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!r.ok)throw new Error(`Save failed (HTTP ${r.status})`);
+}

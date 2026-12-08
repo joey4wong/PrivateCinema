@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=19';
-import {signIn,finishSignIn,signedIn,deleteItem,restoreItem} from './msauth.mjs?v=21';
+import {signIn,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=22';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -21,7 +21,7 @@ function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename))
 }
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
 function render(){
-  const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)));updateTools();
+  const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
   for(const url of posterUrls)URL.revokeObjectURL(url);posterUrls=[];grid.replaceChildren();
   for(const item of shown){
     const wrap=document.createElement('div');wrap.className='card-wrap';
@@ -35,11 +35,16 @@ function render(){
       img.onerror=()=>{if(item.posterKind==='official'&&item.fallback.poster&&img.src!==allowedUrl(item.fallback.poster)){img.src=allowedUrl(item.fallback.poster);return;}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
     const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
-    if(item.driveItem){const del=document.createElement('button');del.type='button';del.className='card-del';del.title='Delete from OneDrive';del.setAttribute('aria-label',`Delete ${item.title}`);del.innerHTML=TRASH;
-      const born=performance.now();del.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-born<700)return;removeVideo(item,wrap);});wrap.append(del);}
+    if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
+      wrap.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,wrap,e.clientX,e.clientY);});
+      let press=null,sx=0,sy=0;
+      wrap.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;press=setTimeout(()=>{press=null;wrap.dataset.longpress='1';openMenu(item,wrap,sx,sy);},500);},{passive:true});
+      const cancel=()=>{if(press){clearTimeout(press);press=null;}};
+      wrap.addEventListener('touchmove',e=>{const t=e.touches[0];if(Math.hypot(t.clientX-sx,t.clientY-sy)>10)cancel();},{passive:true});
+      wrap.addEventListener('touchend',e=>{cancel();if(wrap.dataset.longpress){delete wrap.dataset.longpress;e.preventDefault();}});wrap.addEventListener('touchcancel',cancel);}
     grid.append(wrap);
   }
-  empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q||filter?'No results':'No videos';
+  empty.hidden=shown.length>0;empty.querySelector('h2').textContent=favOnly&&!q&&!filter?'No favorites yet':q||filter?'No results':'No videos';
   empty.querySelector('p').textContent='';
 }
 const observer=new IntersectionObserver(async records=>{
@@ -153,7 +158,7 @@ toggle.addEventListener('click',()=>{const open=bar.classList.contains('open');i
 search.addEventListener('blur',()=>{if(!search.value)setTimeout(()=>{if(document.activeElement!==search&&document.activeElement!==toggle)setSearch(false);},120);});
 search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();search.value='';render();setSearch(false);toggle.focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(filter)setFilter(null);});search.addEventListener('input',render);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menuEl){closeMenu();return;}if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(filter)setFilter(null);});search.addEventListener('input',render);
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
 // Remember this device: keep the derived AES keys (non-extractable CryptoKey) in IndexedDB.
 // The password itself is never stored; the keys cannot be exported, only used by this site.
@@ -192,6 +197,7 @@ async function openLibrary({password,keys}){
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
   build();
   if(afterOpen){const f=afterOpen;afterOpen=null;f();}
+  syncFavs();
   if(!metadataConnected)enrich();
   return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};
 }
@@ -287,4 +293,35 @@ async function removeVideo(item,wrap){
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});
+// ---- Favorites: kept in this browser and, when signed in, in OneDrive (Apps/StarAtlas/privatecinema-favorites.json). ----
+const HEART='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor"/></svg>';
+const HEART_O='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const FAV_KEY='pc:favs:v1',FAV_FILE='privatecinema-favorites.json';
+let favs=new Set(store.get(FAV_KEY)||[]),favOnly=false,favSynced=false;
+async function syncFavs(){if(favSynced||!signedIn())return;favSynced=true;
+  try{const remote=await readAppFile(FAV_FILE);if(Array.isArray(remote?.ids)){favs=new Set(remote.ids);store.set(FAV_KEY,[...favs]);render();}
+    else if(favs.size)await writeAppFile(FAV_FILE,{ids:[...favs]});}catch{favSynced=false;}}
+async function toggleFav(item){const id=item.driveItem.id,on=!favs.has(id);on?favs.add(id):favs.delete(id);store.set(FAV_KEY,[...favs]);render();
+  toast(on?`Added to favorites`:`Removed from favorites`);
+  if(signedIn())writeAppFile(FAV_FILE,{ids:[...favs]}).catch(()=>{});}
+const favBtn=$('favToggle');
+favBtn.addEventListener('click',()=>{favOnly=!favOnly;favBtn.setAttribute('aria-pressed',String(favOnly));render();window.scrollTo({top:0,behavior:'smooth'});});
+// ---- Right-click (long-press on touch) menu: Favorite, Delete ----
+let menuEl=null,menuY=0;
+function closeMenu(){if(!menuEl)return;menuEl.remove();menuEl=null;document.querySelector('.card-wrap.menu-on')?.classList.remove('menu-on');}
+function openMenu(item,wrap,x,y){closeMenu();wrap.classList.add('menu-on');
+  const m=document.createElement('div');m.className='ctx-menu';m.setAttribute('role','menu');
+  const add=(html,label,cls,fn)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.className=cls||'';b.innerHTML=html;const t=document.createElement('span');t.textContent=label;b.append(t);
+    b.addEventListener('click',e=>{e.stopPropagation();closeMenu();fn();});m.append(b);};
+  const fav=favs.has(item.driveItem.id);
+  add(fav?HEART:HEART_O,fav?'Remove from favorites':'Add to favorites','',()=>toggleFav(item));
+  add(TRASH,'Delete','danger',()=>removeVideo(item));
+  document.body.append(m);menuEl=m;menuY=window.scrollY;
+  const r=m.getBoundingClientRect(),px=Math.min(x,innerWidth-r.width-8),py=y+r.height>innerHeight-8?y-r.height:y;
+  m.style.left=Math.max(8,px)+'px';m.style.top=Math.max(8,py)+'px';m.querySelector('button').focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu();},true);
+window.addEventListener('scroll',()=>{if(menuEl&&Math.abs(window.scrollY-menuY)>40)closeMenu();},{passive:true});
+window.addEventListener('resize',closeMenu);
+
 init();
