@@ -38,8 +38,6 @@ function render(){
     }
     grid.append(wrap);
   }
-  $('count').textContent=String(entries.length);
-  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':matchStatus;
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No results':'No videos';
   empty.querySelector('p').textContent='';
 }
@@ -138,8 +136,15 @@ function openPicker(item){
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
 function close(){loadVersion++;if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+// Search: a glass magnifier that expands into a field.
+const bar=$('searchbar'),toggle=$('searchToggle');
+function setSearch(open){bar.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));search.tabIndex=open?0:-1;if(open)setTimeout(()=>search.focus(),60);}
+toggle.addEventListener('click',()=>{const open=bar.classList.contains('open');if(!open)setSearch(true);else if(!search.value)setSearch(false);else search.focus();});
+search.addEventListener('blur',()=>{if(!search.value)setTimeout(()=>{if(document.activeElement!==search&&document.activeElement!==toggle)setSearch(false);},120);});
+search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();search.value='';render();setSearch(false);toggle.focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();});search.addEventListener('input',render);
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
 $('unlockForm').addEventListener('submit',async e=>{
   e.preventDefault();const input=$('password');$('unlockError').textContent='';$('unlockBtn').disabled=true;
   try{
