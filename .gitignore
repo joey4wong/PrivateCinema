@@ -1,0 +1,8 @@
+.env
+.env.*
+*.previous/
+*.staging-*/
+secrets/
+*.log
+.DS_Store
+node_modules/
