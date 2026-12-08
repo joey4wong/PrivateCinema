@@ -33,15 +33,15 @@ function render(){
     card.append(poster,title,sub);card.addEventListener('click',()=>play(item));wrap.append(card);
     if(item.match?.candidates?.length&&(item.match.status==='ambiguous'||item.manual)){
       const choose=document.createElement('button');choose.type='button';choose.className='choose';
-      choose.textContent=item.manual?'Change cover':`Choose cover · ${item.match.candidates.length} matches`;
+      choose.textContent=item.manual?'Change cover':`Choose cover (${item.match.candidates.length})`;
       choose.addEventListener('click',()=>openPicker(item));wrap.append(choose);
     }
     grid.append(wrap);
   }
-  $('count').textContent=`${entries.length} ${entries.length===1?'video':'videos'}`;
-  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':metadataConnected?'Peach metadata connected':matchStatus;
-  empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No matching videos':'Your library is ready';
-  empty.querySelector('p').textContent=q?'Try another search.':'No videos have been connected yet. This page contains no media or account information.';
+  $('count').textContent=String(entries.length);
+  $('status').textContent=q?`${shown.length} found`:demo?'DEMO MODE':matchStatus;
+  empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q?'No results':'No videos';
+  empty.querySelector('p').textContent='';
 }
 const observer=new IntersectionObserver(async records=>{
   for(const record of records){if(!record.isIntersecting)continue;const img=record.target;observer.unobserve(img);
@@ -116,7 +116,7 @@ async function matchOne(item){
 async function enrich(){
   const todo=entries.filter(e=>parseFilename(e.driveItem.name).site);let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
-    matchStatus=done<todo.length?`Matching official covers… ${done}/${todo.length}`:`${ok} of ${entries.length} with official covers`+(need?` · ${need} need a choice`:'')+(failed?` · ${failed} lookup failed`:'');render();};
+    matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');render();};
   update();const queue=[...todo];
   await Promise.all(Array.from({length:3},async()=>{for(let item;(item=queue.shift());){
     try{await matchOne(item);}catch{failed++;}done++;update();}}));
@@ -131,7 +131,7 @@ function openPicker(item){
     b.append(img,t,m);b.addEventListener('click',()=>{store.set(CHOICE+item.driveItem.id,{site:c.site,slug:c.slug});applyScene(item,c);item.manual=true;closePicker();render();});
     list.append(b);
   }
-  const reset=document.createElement('button');reset.type='button';reset.className='pick-reset';reset.textContent='None of these · keep OneDrive preview';
+  const reset=document.createElement('button');reset.type='button';reset.className='pick-reset';reset.textContent='None of these';
   reset.addEventListener('click',()=>{store.del(CHOICE+item.driveItem.id);resetScene(item);item.manual=false;if(item.match.status==='matched')applyScene(item,item.match.scene);closePicker();render();});
   list.append(reset);$('picker').hidden=false;document.body.style.overflow='hidden';$('pickerClose').focus();
 }
