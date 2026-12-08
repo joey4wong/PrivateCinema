@@ -152,3 +152,4 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .close.del:hover{background:#d6456f;color:#fff}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);max-width:calc(100vw - 32px);padding:11px 18px;border-radius:12px;background:rgba(22,16,21,.92);color:#f7edf2;border:1px solid var(--line-strong);font-size:13.5px;box-shadow:0 12px 40px #0009;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.toast{display:flex;align-items:center;gap:14px}.toast span{overflow:hidden;text-overflow:ellipsis}.toast button{flex:none;padding:0;border:0;background:none;color:var(--pink);font:inherit;font-weight:700;cursor:pointer}

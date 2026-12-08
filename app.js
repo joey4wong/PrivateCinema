@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=19';
-import {signIn,finishSignIn,signedIn,deleteItem} from './msauth.mjs?v=20';
+import {signIn,finishSignIn,signedIn,deleteItem,restoreItem} from './msauth.mjs?v=21';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -36,7 +36,7 @@ function render(){
     const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){const del=document.createElement('button');del.type='button';del.className='card-del';del.title='Delete from OneDrive';del.setAttribute('aria-label',`Delete ${item.title}`);del.innerHTML=TRASH;
-      del.addEventListener('click',e=>{e.stopPropagation();removeVideo(item,wrap);});wrap.append(del);}
+      const born=performance.now();del.addEventListener('click',e=>{e.stopPropagation();if(performance.now()-born<700)return;removeVideo(item,wrap);});wrap.append(del);}
     grid.append(wrap);
   }
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=q||filter?'No results':'No videos';
@@ -266,8 +266,9 @@ async function init(){let pending=null;
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let afterOpen=null;
-function toast(text){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
-  n.textContent=text;n.classList.remove('show');void n.offsetWidth;n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),3200);}
+function toast(text,action){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
+  const label=document.createElement('span');label.textContent=text;n.replaceChildren(label);
+  if(action){const b=document.createElement('button');b.type='button';b.textContent=action.label;b.addEventListener('click',()=>{n.classList.remove('show');action.run();});n.append(b);}n.classList.remove('show');void n.offsetWidth;n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),action?6000:3200);}
 async function removeVideo(item,wrap){
   const file=item.driveItem;if(!file||deleted.has(file.id))return;
   const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
@@ -276,10 +277,12 @@ async function removeVideo(item,wrap){
   const finish=()=>{entries=entries.filter(x=>x!==item);driveItems=driveItems.filter(x=>x.id!==file.id);
     const saved=store.get(LIST);if(saved?.items)store.set(LIST,{...saved,items:saved.items.filter(x=>x.id!==file.id)});render();};
   if(wrap){wrap.classList.add('removing');setTimeout(finish,260);}else finish();
-  try{await deleteItem(driveId,file.id);toast(`Deleted “${item.title}”`);}
-  catch(e){deleted.delete(file.id);
+  const putBack=()=>{deleted.delete(file.id);
     if(!entries.includes(item)){entries.push(item);if(!driveItems.some(x=>x.id===file.id))driveItems.push(file);const saved=store.get(LIST);if(saved?.items&&!saved.items.some(x=>x.id===file.id))store.set(LIST,{...saved,items:[...saved.items,(({'@content.downloadUrl':_,...rest})=>rest)(file)]});}
-    render();
+    render();};
+  try{await deleteItem(driveId,file.id);
+    toast(`Deleted “${item.title}”`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
+  catch(e){putBack();
     if(e?.status===401){signIn({id:file.id});return;}
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }

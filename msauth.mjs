@@ -62,3 +62,11 @@ export async function deleteItem(driveId,itemId){
   if(r.status===404)return; // already gone
   if(!r.ok){if(r.status===401)signOut();throw Object.assign(new Error(`Delete failed (HTTP ${r.status})`),{status:r.status});}
 }
+
+// Restores a file from the OneDrive recycle bin (OneDrive personal only).
+export async function restoreItem(driveId,itemId){
+  const tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
+  const r=await fetch(`https://graph.microsoft.com/v1.0/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/restore`,
+    {method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:'{}'});
+  if(!r.ok)throw Object.assign(new Error(`Restore failed (HTTP ${r.status})`),{status:r.status});
+}
