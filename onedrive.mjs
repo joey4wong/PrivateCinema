@@ -1,0 +1,61 @@
+// Anonymous read-only access to one shared OneDrive folder. No account credentials or file mutations.
+const API='https://my.microsoftpersonalcontent.com/_api/v2.0';
+const APP='5cbed6ac-a083-4e14-b191-b4ba07653de2';
+const FIELDS='id,name,size,file,folder,parentReference,@content.downloadUrl';
+let cachedToken=null,expires=0,inflight=null;
+function shareId(link){const b=new TextEncoder().encode(link.trim());let s='';for(const n of b)s+=String.fromCharCode(n);return 'u!'+btoa(s).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');}
+async function token(force=false){
+  if(!force&&cachedToken&&expires-Date.now()>3600000)return cachedToken;
+  if(inflight)return inflight;
+  inflight=(async()=>{const r=await fetch('https://api-badgerp.svc.ms/v1.0/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appId:APP})});
+    if(!r.ok)throw new Error(`OneDrive token: HTTP ${r.status}`);const j=await r.json();
+    if(!j.token)throw new Error('OneDrive token missing');cachedToken=j.token;expires=Date.parse(j.expiryTimeUtc)||Date.now()+1800000;return cachedToken;
+  })();try{return await inflight;}finally{inflight=null;}
+}
+async function get(url,retry=true){const r=await fetch(url,{headers:{Authorization:'Badger '+await token(),Prefer:'autoredeem'}});
+  if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
+export async function listShare(link){
+  if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
+  const items=[],query=`$select=${FIELDS}&$expand=thumbnails`;
+  async function walk(start,depth){let next=start;
+    while(next){const data=await get(next);for(const item of data.value||[]){
+      if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))items.push(item);
+      else if(item.folder&&depth<4&&item.parentReference?.driveId)await walk(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`,depth+1);
+    }next=data['@odata.nextLink'];}
+  }
+  await walk(`${API}/shares/${shareId(link)}/driveitem/children?$top=500&${query}`,0);
+  return items;
+}
+export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
+export const downloadUrl=item=>item['@content.downloadUrl']||'';
+
+// Range-based source for Movi Player. Refreshes expiring, preauthenticated URLs without exposing a permanent link.
+export class OneDriveSource{
+  constructor(item,refresh){this.id=item.id;this.size=item.size;this.url=downloadUrl(item);this.refresh=refresh;this.blockSize=4*1024*1024;this.cache=new Map();this.closed=false;}
+  async getSize(){return this.size;}getKey(){return `onedrive:${this.id}`;}seek(offset){return offset;}getPosition(){return 0;}close(){this.closed=true;this.cache.clear();}
+  async block(n,retry=0){const start=n*this.blockSize,end=Math.min(this.size,start+this.blockSize)-1;
+    try{const r=await fetch(this.url,{headers:{Range:`bytes=${start}-${end}`}});
+      if([401,403,404].includes(r.status))throw Object.assign(new Error('Expired video URL'),{expired:true});
+      if(r.status!==206)throw new Error(`Video range: HTTP ${r.status}`);
+      const data=await r.arrayBuffer();if(data.byteLength!==end-start+1)throw new Error('Incomplete range');return data;
+    }catch(e){if(this.closed||retry>=2)throw e;
+      if(e.expired){const fresh=await this.refresh();if(!fresh)throw e;this.url=fresh;}
+      else await new Promise(resolve=>setTimeout(resolve,350*(retry+1)));
+      return this.block(n,retry+1);
+    }
+  }
+  async read(offset,length){
+    if(this.closed||offset>=this.size)return new ArrayBuffer(0);
+    const end=Math.min(this.size,offset+length),first=Math.floor(offset/this.blockSize),last=Math.floor((end-1)/this.blockSize);
+    const tasks=[];for(let i=first;i<=last;i++){
+      if(!this.cache.has(i)){const p=this.block(i).catch(e=>{this.cache.delete(i);throw e;});this.cache.set(i,p);}
+      const p=this.cache.get(i);this.cache.delete(i);this.cache.set(i,p);tasks.push(p);
+    }
+    while(this.cache.size>24)this.cache.delete(this.cache.keys().next().value);
+    const blocks=await Promise.all(tasks),out=new Uint8Array(end-offset);let pos=0;
+    blocks.forEach((part,k)=>{const data=new Uint8Array(part),start=(first+k)*this.blockSize;
+      const a=Math.max(offset,start)-start,b=Math.min(end,start+data.length)-start;
+      out.set(data.subarray(a,b),pos);pos+=b-a;
+    });return out.buffer;
+  }
+}

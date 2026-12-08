@@ -58,6 +58,8 @@ for (const record of records) {
 const {envelope,key}=await encryptCatalog(entries,password);
 const staging=out+'.staging-'+process.pid;
 await rm(staging,{recursive:true,force:true}); await mkdir(join(staging,'covers'),{recursive:true});
+const connection = await readFile(join(out,'connection.enc.json')).catch(e => e.code === 'ENOENT' ? null : Promise.reject(e));
+if (connection) await writeFile(join(staging,'connection.enc.json'),connection);
 let covers=0;
 try {
   for (let i=0;i<entries.length;i++) {

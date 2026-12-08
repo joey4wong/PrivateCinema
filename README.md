@@ -1,30 +1,27 @@
 # Private Cinema
 
-An independent, minimal poster wall and player. **No OneDrive account, share link, file listing, video, or real poster is connected.** The public homepage intentionally shows an empty library. `?demo=1` uses one public, unrelated sample video to test the UI.
+A minimal, independent poster wall for one read-only OneDrive shared folder. The share URL and any Peach metadata are encrypted before publication; no account credential, plaintext link, video, or real cover is committed. The public code and empty shell are visible on GitHub Pages.
 
-## Architecture
+## How it works
 
-- `app.js`: a responsive poster wall, search, locked-catalog screen, and lazy-loaded Movi Player 0.4.1. It accepts an ordinary HTTP(S) video URL when one is connected later. MKV/HEVC playback needs Range requests and CORS from the eventual video provider; neither is established by this shell.
-- `scripts/export-peach.mjs`: an optional, **local-only** metadata exporter. It reads Peach's `/api/items` and `/cover`, explicitly selects title/code/id, encrypts the catalog and each cover using AES-256-GCM, and never exports the Peach file path, server token, or video URL. It does not scan or mount any cloud storage.
-- `private/catalog.enc.json` and `private/covers/*.bin`: optional encrypted export files. They do not exist in this empty deployment. The browser requests a password only if a catalog exists. The password stays in memory and is never committed.
-- `crypto.mjs`: browser/Node PBKDF2-SHA256 + AES-GCM implementation. Every export uses a new random salt and image nonces. A strong, unique password is required.
+- On unlock, the browser decrypts `private/connection.enc.json` using the site password, then lists only the shared folder through Microsoft's anonymous-share API. The link and Badger token stay in browser memory; neither is sent to this site or included in public source code.
+- It displays OneDrive's video thumbnails immediately. A verified encrypted Peach catalog, if later exported, can replace individual titles and covers. Ambiguous matches are rejected rather than assigning the wrong cover.
+- Clicking a card starts the pinned, self-hosted Movi Player with a OneDrive Range source that refreshes expired download URLs. No video is copied to GitHub Pages. The player needs the shared host to continue allowing CORS and byte ranges.
+- `setup.html` is a local browser-side tool for making a password-encrypted share configuration. Its output alone is published; never publish the input link or password.
+- `?demo=1` uses an unrelated public sample to test the UI without accessing the shared folder.
 
-## Test without personal media
+## Peach metadata (optional)
 
-`node --test tests/*.test.mjs` runs an in-memory fake Peach server with a fictional title, a sample cover, and a fake API token. It verifies that the encrypted export can be unlocked and excludes the path and token. `?demo=1` exercises the poster-to-player flow with a public CC0 clip.
-
-## Export later, only when explicitly ready
-
-First run Peach separately and configure its own media sources. Then, on a trusted machine, set `PEACH_TOKEN` in your environment if Peach requires a token. Put a long, unique catalog password in a private file outside this repository (mode 0600). Run:
+`scripts/export-peach.mjs` reads a *separately running* Peach instance's `/api/items` and `/cover` endpoints, encrypts an allowlisted catalog and individual covers, and omits Peach paths, credentials and video URLs. It does not mount or scan OneDrive itself. A strong password is required; use the **same password** as the encrypted connection file. Example after Peach has actually scraped the relevant folder:
 
 ```sh
 node scripts/export-peach.mjs --url http://127.0.0.1:8900 --password-file /private/path/to/password --out ./private
 ```
 
-This writes encrypted metadata and covers; it does **not** connect OneDrive or supply playable video URLs. Review the generated files before publishing. Never commit the password, API token, plain metadata, OneDrive links, or video files. If Peach isn't on localhost, the exporter requires HTTPS. To replace a populated catalog with an intentionally empty one, append `--allow-empty`.
+The exporter preserves an existing encrypted connection file when replacing the metadata snapshot. Do not run this step until the Peach library is configured.
 
 ## Security limit
 
-The shell is public on GitHub Pages. An encrypted catalog hides its titles, covers, and any future links from casual viewers only while the password is secret and strong. Client-side encryption is **not** a server-side access control system. An anonymous OneDrive share link, once known, remains accessible independently of this site. Before connecting any private media, decide on a proper private hosting/authentication design and test its access rules. `noindex` only discourages search indexing; it is not privacy protection.
+GitHub Pages is public. The password encrypts the share link, optional titles and posters, but is client-side protection rather than server authentication. Anyone who obtains the underlying anonymous OneDrive link can open it independently of this site. A strong password and keeping the link private are essential. `noindex` only discourages search engines.
 
-The source is an original standalone UI. The vendored Movi Player file is included under its own license in `vendor/movi-player/0.4.1/`.
+No media files are uploaded to the site. Test with `node --test tests/*.test.mjs`; the tests use fake media data. The vendored Movi Player retains its license and source checksum in `vendor/movi-player/0.4.1/`.
