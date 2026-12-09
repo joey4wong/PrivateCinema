@@ -174,3 +174,14 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .tool-btn,.searchbar{background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.18) 45%,rgba(255,255,255,.3));
   box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 14px rgba(255,255,255,.3),0 8px 22px rgba(122,46,82,.16),0 0 0 .5px rgba(122,46,82,.1)}
 .tool-btn svg,.search-toggle svg{filter:drop-shadow(0 0 2px rgba(255,255,255,.7))}}
+
+/* Liquid glass for the opened states: wide search bar and sort menu use their own refraction maps. */
+.searchbar.open{backdrop-filter:url(#pc-liquid-bar) blur(1.5px) saturate(180%) brightness(1.08)}
+.sort-menu{position:absolute;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 45%,rgba(255,255,255,.06)),rgba(30,14,24,.18);
+  -webkit-backdrop-filter:blur(3px) saturate(180%) brightness(1.05);backdrop-filter:url(#pc-liquid-panel) blur(3px) saturate(180%) brightness(1.05);
+  border:0;box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 18px rgba(255,255,255,.1),0 14px 36px rgba(0,0,0,.4)}
+.sort-menu::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:radial-gradient(120% 50% at 25% 0%,rgba(255,255,255,.3),rgba(255,255,255,0) 55%)}
+.sort-menu button,.searchbar input{text-shadow:0 1px 3px rgba(0,0,0,.7)}
+@media (prefers-color-scheme: light){
+.sort-menu{background:linear-gradient(160deg,rgba(255,255,255,.55),rgba(255,255,255,.25) 45%,rgba(255,255,255,.38));box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),0 10px 28px rgba(122,46,82,.18)}
+.sort-menu button{text-shadow:0 0 3px rgba(255,255,255,.8)}}
