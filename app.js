@@ -96,12 +96,6 @@ function addVolume(video){
     const pip=document.createElement('button');pip.type='button';pip.className='vol pip-btn';pip.setAttribute('aria-label','Picture in picture');pip.title='Picture in picture';
     pip.innerHTML='<span class="vol-btn"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11" width="6.5" height="5" rx="1.2" fill="currentColor"/></svg></span>';
     pip.addEventListener('click',e=>{e.stopPropagation();(document.pictureInPictureElement===video?document.exitPictureInPicture():video.requestPictureInPicture()).catch(()=>{});});host.append(pip);}
-  // Fullscreen on the player frame (not the bare video) so these controls stay on screen.
-  if(host.requestFullscreen){const fsb=document.createElement('button');fsb.type='button';fsb.className='vol fs-btn';fsb.setAttribute('aria-label','Full screen');fsb.title='Full screen';
-    const icon=on=>`<span class="vol-btn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
-    const sync=()=>{fsb.innerHTML=icon(document.fullscreenElement===host);};sync();document.addEventListener('fullscreenchange',sync);
-    fsb.addEventListener('click',e=>{e.stopPropagation();(document.fullscreenElement?document.exitFullscreen():host.requestFullscreen()).catch(()=>{});});
-    video.addEventListener('dblclick',e=>{e.preventDefault();fsb.click();});host.append(fsb);}
   wake();
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
