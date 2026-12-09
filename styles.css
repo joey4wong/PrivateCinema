@@ -146,7 +146,7 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 
 /* Delete */
 .card-wrap{position:relative;transition:opacity .25s,transform .25s}.card-wrap.removing{opacity:0;transform:scale(.94)}
-@media(hover:hover){.close.del:hover{background:#d6456f;color:#fff}
+@media(hover:hover){.close.del:hover{background:#d6456f;color:#fff}}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);max-width:calc(100vw - 32px);padding:11px 18px;border-radius:12px;background:rgba(22,16,21,.92);color:#f7edf2;border:1px solid var(--line-strong);font-size:13.5px;box-shadow:0 12px 40px #0009;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast{display:flex;align-items:center;gap:14px}.toast span{overflow:hidden;text-overflow:ellipsis}.toast button{flex:none;padding:0;border:0;background:none;color:var(--pink);font:inherit;font-weight:700;cursor:pointer}
@@ -224,5 +224,3 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
   box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 16px rgba(255,255,255,.3),0 10px 28px rgba(122,46,82,.18)}
 .ctx-menu button{text-shadow:0 0 3px rgba(255,255,255,.8)}}
 
-/* Player: no overflow (⋮) menu; picture in picture has its own button. */
-.video-wrap video::-webkit-media-controls-overflow-button{display:none!important}

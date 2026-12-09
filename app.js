@@ -92,10 +92,13 @@ function addVolume(video){
   video.addEventListener('pause',wake);video.addEventListener('play',wake);
   paint();host.append(box);
   // Picture in picture sits in the control bar, left of the volume.
-  if(document.pictureInPictureEnabled&&video.requestPictureInPicture&&!video.disablePictureInPicture){
+  // Chrome's overflow (⋮) menu only holds picture in picture once download and speed are off; disabling native PiP removes the menu.
+  // Our own PiP button re-enables it just for its own request.
+  if(document.pictureInPictureEnabled&&video.requestPictureInPicture){
+    video.disablePictureInPicture=true;video.addEventListener('leavepictureinpicture',()=>{video.disablePictureInPicture=true;});
     const pip=document.createElement('button');pip.type='button';pip.className='vol pip-btn';pip.setAttribute('aria-label','Picture in picture');pip.title='Picture in picture';
     pip.innerHTML='<span class="vol-btn"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11" width="6.5" height="5" rx="1.2" fill="currentColor"/></svg></span>';
-    pip.addEventListener('click',e=>{e.stopPropagation();(document.pictureInPictureElement===video?document.exitPictureInPicture():video.requestPictureInPicture()).catch(()=>{});});host.append(pip);}
+    pip.addEventListener('click',e=>{e.stopPropagation();if(document.pictureInPictureElement===video){document.exitPictureInPicture().catch(()=>{});return;}video.disablePictureInPicture=false;video.requestPictureInPicture().catch(()=>{video.disablePictureInPicture=true;});});host.append(pip);}
   wake();
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
