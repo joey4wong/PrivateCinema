@@ -26,6 +26,9 @@ function posterCandidates(item){const p=item.poster||'',list=[...(item.scene?.po
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
   img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next)img.src=next;}
 // Long card titles scroll while the pointer is on the card (ping-pong, pause at each end).
+// Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
+function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
+  for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
 function marquee(card,box,text){
   card.addEventListener('pointerenter',()=>{const d=text.scrollWidth-box.clientWidth;if(d<=2)return;
     box.style.setProperty('--d',`-${d+6}px`);box.style.setProperty('--t',`${Math.max(3,(d+6)/32+2)}s`);box.classList.add('roll');});
@@ -237,7 +240,7 @@ async function openLibrary({password,keys}){
       fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
     if(!metadataConnected){const hit=cachedMatch(file);if(hit){item.match=hit;item.cached=true;if(hit.status==='matched')applyScene(item,hit.scene);}}
     return item;
-  });$('unlock').hidden=true;$('library').hidden=false;render();};
+  });$('unlock').hidden=true;inApp(true);render();};
   // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
   const saved=store.get(LIST);
   if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
@@ -312,14 +315,14 @@ document.addEventListener('keydown',e=>{
 async function init(){let pending=null;
   try{const done=await finishSignIn();pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
   if(pending)afterOpen=()=>{const item=entries.find(x=>x.driveItem?.id===pending.id);if(item)removeVideo(item);else toast('That video is no longer in the library.');};
-  if(demo){entries=[sample];$('library').hidden=false;render();return;}
+  if(demo){entries=[sample];inApp(true);render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
     if(response.ok){
       const keys=await recallKeys();
       if(keys?.connection){try{await openLibrary({keys});return;}catch(e){if(e?.name==='OperationError'||e?.message==='Key changed')await forgetKeys();}}
-      $('unlock').hidden=false;$('library').hidden=true;return;}
+      $('unlock').hidden=false;inApp(false);return;}
   }catch{}
-  $('library').hidden=false;render();
+  inApp(true);render();
 }
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
