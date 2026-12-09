@@ -109,7 +109,7 @@ async function play(item){
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
   if(file){
-    const el=document.createElement('video');el.controls=true;el.playsInline=true;el.preload='metadata';
+    const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';
     let refreshed=false;
     el.addEventListener('error',async()=>{
       if(version!==loadVersion)return;
@@ -135,7 +135,7 @@ async function play(item){
     el.play().catch(()=>{});
   }catch{
     if(version!==loadVersion)return;
-    const el=document.createElement('video');el.controls=true;el.playsInline=true;el.preload='metadata';el.src=url;
+    const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';el.src=url;
     el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
   }
 }
