@@ -63,6 +63,35 @@ const observer=new IntersectionObserver(async records=>{
     }catch{const parent=img.parentElement;img.remove();if(parent&&!parent.querySelector('.poster-fallback'))parent.append(fallback());}
   }
 },{rootMargin:'300px'});
+// ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
+const VOL_KEY='pc:vol:v1';
+const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
+function addVolume(video){
+  if(!navigator.userAgentData||!matchMedia('(hover:hover) and (pointer:fine)').matches)return;
+  const saved=store.get(VOL_KEY);if(saved&&Number.isFinite(saved.v)){video.volume=Math.min(1,Math.max(0,saved.v));video.muted=!!saved.m;}
+  video.classList.add('custom-vol');
+  const box=document.createElement('div');box.className='vol';
+  box.innerHTML='<div class="vol-pop"><div class="vol-track" role="slider" tabindex="0" aria-label="Volume" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><div class="vol-fill"></div><div class="vol-knob"></div></div></div><button class="vol-btn" type="button" aria-label="Mute"></button>';
+  const btn=box.querySelector('.vol-btn'),track=box.querySelector('.vol-track'),fill=box.querySelector('.vol-fill'),knob=box.querySelector('.vol-knob');
+  const level=()=>video.muted?0:video.volume;
+  const paint=()=>{const l=level();fill.style.height=knob.style.bottom=`${l*100}%`;btn.innerHTML=VOL_ICON(l);btn.setAttribute('aria-label',l?'Mute':'Unmute');
+    track.setAttribute('aria-valuenow',String(Math.round(l*100)));store.set(VOL_KEY,{v:video.volume,m:video.muted});};
+  const setLevel=l=>{l=Math.min(1,Math.max(0,l));video.volume=l||video.volume;video.muted=l===0;if(l)video.volume=l;};
+  btn.addEventListener('click',e=>{e.stopPropagation();if(video.muted||!video.volume){video.muted=false;if(!video.volume)video.volume=.5;}else video.muted=true;});
+  const fromY=y=>{const r=track.getBoundingClientRect();return (r.bottom-y)/r.height;};
+  track.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();track.setPointerCapture(e.pointerId);box.classList.add('drag');setLevel(fromY(e.clientY));
+    const move=ev=>setLevel(fromY(ev.clientY)),up=()=>{box.classList.remove('drag');track.removeEventListener('pointermove',move);track.removeEventListener('pointerup',up);track.removeEventListener('pointercancel',up);};
+    track.addEventListener('pointermove',move);track.addEventListener('pointerup',up);track.addEventListener('pointercancel',up);});
+  track.addEventListener('keydown',e=>{const d=e.key==='ArrowUp'||e.key==='ArrowRight'?.05:e.key==='ArrowDown'||e.key==='ArrowLeft'?-.05:0;if(!d)return;e.preventDefault();e.stopPropagation();setLevel(level()+d);});
+  box.addEventListener('wheel',e=>{e.preventDefault();setLevel(level()-Math.sign(e.deltaY)*.05);},{passive:false});
+  box.addEventListener('click',e=>e.stopPropagation());
+  video.addEventListener('volumechange',paint);
+  // Follow the native controls: visible while paused or for a few seconds after the pointer moves.
+  let idle=0;const wake=()=>{host.classList.add('vol-on');clearTimeout(idle);idle=setTimeout(()=>{if(!video.paused&&!box.matches(':hover')&&!box.classList.contains('drag'))host.classList.remove('vol-on');},2600);};
+  host.addEventListener('pointermove',wake);host.addEventListener('pointerleave',()=>{if(!video.paused&&!box.classList.contains('drag')){clearTimeout(idle);host.classList.remove('vol-on');}});
+  video.addEventListener('pause',wake);video.addEventListener('play',wake);
+  paint();host.append(box);wake();
+}
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
   const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
@@ -89,7 +118,7 @@ async function play(item){
         el.play().catch(()=>{});
       }catch{if(version===loadVersion)message('Could not refresh this video from OneDrive.');}
     });
-    el.src=url;host.replaceChildren(el);player=el;showPip(el);el.play().catch(()=>{});return;
+    el.src=url;host.replaceChildren(el);player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
   }
   try{
     await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),12000))]);
@@ -101,7 +130,7 @@ async function play(item){
   }catch{
     if(version!==loadVersion)return;
     const el=document.createElement('video');el.controls=true;el.playsInline=true;el.preload='metadata';el.src=url;
-    el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;el.play().catch(()=>{});
+    el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
   }
 }
 // ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----

@@ -188,3 +188,22 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 
 /* Empty states: text only, no icon tile. */
 .empty .empty-icon{display:none}.empty h2{margin-top:0}
+
+/* Vertical volume (Chromium desktop). The native horizontal slider is hidden only outside fullscreen. */
+.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-mute-button,.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-volume-slider,.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-volume-control-container{display:none!important}
+.vol{position:absolute;right:96px;bottom:25px;width:48px;height:48px;z-index:3;opacity:0;pointer-events:none;transition:opacity .25s}
+.video-wrap.vol-on .vol{opacity:1;pointer-events:auto}
+.vol-btn{width:48px;height:48px;display:grid;place-items:center;background:none;border:0;color:#fff;cursor:pointer;border-radius:50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.vol-btn:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-6px}
+.vol-pop{position:absolute;left:4px;bottom:46px;width:40px;height:132px;padding:16px 0;border-radius:20px;display:flex;justify-content:center;
+  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07)),rgba(20,10,16,.25);
+  -webkit-backdrop-filter:blur(3px) saturate(180%) brightness(1.05);backdrop-filter:url(#pc-liquid-panel) blur(3px) saturate(180%) brightness(1.05);
+  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),0 10px 28px rgba(0,0,0,.4);
+  opacity:0;transform:translateY(6px) scale(.96);transform-origin:50% 100%;pointer-events:none;transition:opacity .18s,transform .22s cubic-bezier(.2,.9,.3,1.2)}
+.vol:hover .vol-pop,.vol.drag .vol-pop,.vol:focus-within .vol-pop{opacity:1;transform:none;pointer-events:auto}
+.vol::before{content:"";position:absolute;left:0;right:0;bottom:40px;height:16px}
+.vol-track{position:relative;width:6px;height:100%;border-radius:3px;background:rgba(255,255,255,.28);cursor:pointer;touch-action:none;outline:0}
+.vol-track::before{content:"";position:absolute;inset:-8px -14px}
+.vol-fill{position:absolute;left:0;right:0;bottom:0;border-radius:3px;background:#fff}
+.vol-knob{position:absolute;left:50%;width:14px;height:14px;margin:0 0 -7px -7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.vol-track:focus-visible .vol-knob{outline:2px solid rgba(255,255,255,.7);outline-offset:2px}
