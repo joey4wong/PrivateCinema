@@ -210,12 +210,15 @@ function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pic
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
 function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
 function setMode(next){
-  if(next===mode){if(mode==='search')search.focus();else window.scrollTo({top:0,behavior:'smooth'});return;}
+  if(next===mode){if(mode==='search'){showBar(true);setTimeout(()=>search.focus(),60);}else window.scrollTo({top:0,behavior:'smooth'});return;}
   mode=next;favOnly=mode==='fav';
   for(const b of pnav.querySelectorAll('[data-mode]')){const on=b.dataset.mode===mode;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   moveInd();bar.hidden=mode!=='search';$('library').classList.toggle('searching',mode==='search');
   if(mode==='search')setTimeout(()=>search.focus(),60);else search.value='';
   render();window.scrollTo({top:0,behavior:'smooth'});}
+function showBar(on){bar.hidden=!on;$('library').classList.toggle('searching',on);}
+// Click anywhere else: an empty search goes back to Home; a typed search keeps its results and just hides the field (click Search to reopen).
+document.addEventListener('pointerdown',e=>{if(mode!=='search'||bar.hidden||e.target.closest('#searchbar,#pnav'))return;if(search.value.trim())showBar(false);else setMode('home');});
 pnav.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode);});
 new ResizeObserver(moveInd).observe(pnav);document.fonts?.ready.then(moveInd);
 search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setMode('home');pnav.querySelector('[data-mode=home]').focus();}});
