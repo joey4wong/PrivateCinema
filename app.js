@@ -25,6 +25,12 @@ function posterCandidates(item){const p=item.poster||'',list=[...(item.scene?.po
   if(item.fallback?.poster)list.push(item.fallback.poster);return [...new Set(list.map(allowedUrl).filter(u=>u&&u!==allowedUrl(p)))];}
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
   img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next)img.src=next;}
+// Long card titles scroll while the pointer is on the card (ping-pong, pause at each end).
+function marquee(card,box,text){
+  card.addEventListener('pointerenter',()=>{const d=text.scrollWidth-box.clientWidth;if(d<=2)return;
+    box.style.setProperty('--d',`-${d+6}px`);box.style.setProperty('--t',`${Math.max(3,(d+6)/32+2)}s`);box.classList.add('roll');});
+  card.addEventListener('pointerleave',()=>box.classList.remove('roll'));
+}
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
 function render(){
   const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
@@ -40,7 +46,7 @@ function render(){
     }else if(item.poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
       if(item.posterKind==='official')img.onload=()=>landscapePoster(img,item);
       img.onerror=()=>{if(item.posterKind==='official'&&item.fallback.poster&&img.src!==allowedUrl(item.fallback.poster)){img.src=allowedUrl(item.fallback.poster);return;}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
-    const title=document.createElement('div');title.className='card-title';title.textContent=item.title;
+    const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
       wrap.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,wrap,e.clientX,e.clientY);});

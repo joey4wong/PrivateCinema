@@ -224,3 +224,10 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
   box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 16px rgba(255,255,255,.3),0 10px 28px rgba(122,46,82,.18)}
 .ctx-menu button{text-shadow:0 0 3px rgba(255,255,255,.8)}}
 
+
+/* Card titles: ellipsis at rest; on hover an overflowing title scrolls to its end and back. */
+.card-title .tt{display:inline-block;white-space:nowrap}
+.card-title.roll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 14px),transparent)}
+.card-title.roll .tt{padding-left:4px;animation:title-roll var(--t,6s) ease-in-out .35s infinite}
+@keyframes title-roll{0%,15%{transform:translateX(0)}50%,65%{transform:translateX(var(--d))}100%{transform:translateX(0)}}
+@media (prefers-reduced-motion:reduce){.card-title.roll .tt{animation:none}}
