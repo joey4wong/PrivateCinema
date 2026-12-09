@@ -124,7 +124,8 @@ async function matchOne(item){
   let result=cachedMatch(file);
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
-    if(result.status==='unsupported'&&tpdbKey())result=await findTpdbScene(file.name,tpdb);
+    // Also ask ThePornDB when the official catalog has no match (older scenes, or a label word such as "Blacked" inside another studio's title).
+    if((result.status==='unsupported'||result.status==='none')&&tpdbKey()){const t=await findTpdbScene(file.name,tpdb).catch(()=>null);if(t&&(t.status!=='unsupported'||result.status==='unsupported'))result=t;}
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
     store.set(matchKey(file),{t:Date.now(),result});
   }
