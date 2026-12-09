@@ -298,3 +298,6 @@ html.app ::selection{background:rgba(183,183,183,0.333)}
   box-shadow:inset 0 0 0 .5px rgba(23,27,36,.12),inset 0 1px 0 rgba(255,255,255,.35),0 10px 34px rgba(23,27,36,.14),0 1px 3px rgba(23,27,36,.12)}
 .sort-menu button{color:#1b2330;text-shadow:none}
 .sort-menu button:hover{background:rgba(23,27,36,.06)}.sort-menu button.on{background:rgba(23,27,36,.08);color:#111b28}}
+
+/* Search text: no dark halo behind typed letters (it read as grey in light mode). */
+#searchbar input{text-shadow:none}
