@@ -90,7 +90,13 @@ function addVolume(video){
   let idle=0;const wake=()=>{host.classList.add('vol-on');clearTimeout(idle);idle=setTimeout(()=>{if(!video.paused&&!box.matches(':hover')&&!box.classList.contains('drag'))host.classList.remove('vol-on');},2600);};
   host.addEventListener('pointermove',wake);host.addEventListener('pointerleave',()=>{if(!video.paused&&!box.classList.contains('drag')){clearTimeout(idle);host.classList.remove('vol-on');}});
   video.addEventListener('pause',wake);video.addEventListener('play',wake);
-  paint();host.append(box);wake();
+  paint();host.append(box);
+  // Picture in picture sits in the control bar, left of the volume.
+  if(document.pictureInPictureEnabled&&video.requestPictureInPicture&&!video.disablePictureInPicture){
+    const pip=document.createElement('button');pip.type='button';pip.className='vol pip-btn';pip.setAttribute('aria-label','Picture in picture');pip.title='Picture in picture';
+    pip.innerHTML='<span class="vol-btn"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11" width="6.5" height="5" rx="1.2" fill="currentColor"/></svg></span>';
+    pip.addEventListener('click',e=>{e.stopPropagation();pipBtn.click();});host.append(pip);}
+  wake();
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){

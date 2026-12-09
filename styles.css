@@ -207,3 +207,8 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .vol-fill{position:absolute;left:0;right:0;bottom:0;border-radius:3px;background:#fff}
 .vol-knob{position:absolute;left:50%;width:14px;height:14px;margin:0 0 -7px -7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .vol-track:focus-visible .vol-knob{outline:2px solid rgba(255,255,255,.7);outline-offset:2px}
+
+/* Player: no header bar (title, delete, PiP, close). Close with Esc or a click outside the video; delete lives in the card's right-click menu. */
+#overlay .player-head{display:none}
+.vol.pip-btn{right:144px;padding:0;background:none;border:0;cursor:pointer;color:#fff}
+.vol.pip-btn:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-6px;border-radius:50%}
