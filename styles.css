@@ -231,3 +231,6 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .card-title.roll .tt{padding-left:4px;animation:title-roll var(--t,6s) ease-in-out .35s infinite}
 @keyframes title-roll{0%,15%{transform:translateX(0)}50%,65%{transform:translateX(var(--d))}100%{transform:translateX(0)}}
 @media (prefers-reduced-motion:reduce){.card-title.roll .tt{animation:none}}
+
+/* Native ⋮ is gone, so the custom buttons shift one slot right: PiP · volume · fullscreen with even spacing. */
+.vol{right:48px}.vol.pip-btn{right:96px}
