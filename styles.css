@@ -212,3 +212,33 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 #overlay .player-head{display:none}
 .vol.pip-btn{right:144px;padding:0;background:none;border:0;cursor:pointer;color:#fff}
 .vol.pip-btn:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-6px;border-radius:50%}
+
+/* ===== Liquid glass everywhere ===== */
+/* Player controls: each button is its own glass lens. Native fullscreen is replaced (frame fullscreen keeps these controls). */
+.video-wrap video.custom-vol::-webkit-media-controls-fullscreen-button{display:none!important}
+.vol.fs-btn{right:48px;padding:0;background:none;border:0;cursor:pointer;color:#fff}
+.vol .vol-btn{position:absolute;inset:4px;width:auto;height:auto;border-radius:50%;isolation:isolate;filter:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07));
+  -webkit-backdrop-filter:blur(2px) saturate(180%) brightness(1.1);backdrop-filter:url(#pc-liquid) blur(1.5px) saturate(180%) brightness(1.1);
+  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 12px rgba(255,255,255,.1),0 6px 18px rgba(0,0,0,.35);transition:transform .2s}
+.vol .vol-btn::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:radial-gradient(120% 70% at 30% 0%,rgba(255,255,255,.38),rgba(255,255,255,0) 55%)}
+.vol .vol-btn svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.vol:hover .vol-btn{transform:scale(1.08)}
+.vol-pop{bottom:50px}
+.video-wrap:fullscreen{aspect-ratio:auto;width:100vw;height:100vh}
+/* Floating UI: same lens recipe; menus and toasts keep a light tint so text stays readable. */
+.ctx-menu,.toast,.filter-chip,.seek-flash,.fav-badge,.dialog.picker,.gate .glass{isolation:isolate;border:0!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.15),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07)),rgba(24,12,20,.32);
+  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 16px rgba(255,255,255,.1),0 14px 36px rgba(0,0,0,.4)}
+.ctx-menu,.dialog.picker{-webkit-backdrop-filter:blur(4px) saturate(180%) brightness(1.05);backdrop-filter:url(#pc-liquid-panel) blur(4px) saturate(180%) brightness(1.05)}
+.toast,.filter-chip,.seek-flash,.gate .glass{-webkit-backdrop-filter:blur(4px) saturate(180%) brightness(1.05);backdrop-filter:url(#pc-liquid-bar) blur(4px) saturate(180%) brightness(1.05)}
+.fav-badge{-webkit-backdrop-filter:blur(2px) saturate(180%);backdrop-filter:url(#pc-liquid) blur(1.5px) saturate(180%)}
+.dialog.picker{background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 45%,rgba(255,255,255,.06)),rgba(20,10,16,.55)}
+.ctx-menu button,.toast span,.filter-chip span,.seek-flash,.picker h2,.picker-file{text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.toast{background:linear-gradient(160deg,rgba(255,255,255,.15),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07)),rgba(24,12,20,.45)}
+@media (prefers-color-scheme: light){
+.vol .vol-btn{background:linear-gradient(160deg,rgba(255,255,255,.3),rgba(255,255,255,.08) 45%,rgba(255,255,255,.15))}
+.ctx-menu,.toast,.filter-chip,.seek-flash,.fav-badge,.dialog.picker,.gate .glass{background:linear-gradient(160deg,rgba(255,255,255,.6),rgba(255,255,255,.3) 45%,rgba(255,255,255,.42));
+  box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 16px rgba(255,255,255,.3),0 10px 28px rgba(122,46,82,.18)}
+.ctx-menu button,.toast span,.filter-chip span,.seek-flash,.picker h2,.picker-file{text-shadow:0 0 3px rgba(255,255,255,.8)}
+.toast,.seek-flash{color:var(--ink)}}
