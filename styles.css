@@ -301,3 +301,6 @@ html.app ::selection{background:rgba(183,183,183,0.333)}
 
 /* Search text: no dark halo behind typed letters (it read as grey in light mode). */
 #searchbar input{text-shadow:none}
+
+/* Native fullscreen button: no dark hover circle, so it matches the custom PiP and volume buttons. */
+video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fullscreen-button:hover,video::-webkit-media-controls-fullscreen-button:focus,video::-webkit-media-controls-fullscreen-button:active{background-color:transparent!important;box-shadow:none!important}
