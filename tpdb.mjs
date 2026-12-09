@@ -26,7 +26,9 @@ const siteMatches=(label,site)=>{const a=words(site).join('');return label.lengt
 function publicScene(n){
   const bg=n.background||{};
   return {site:'tpdb',label:n.site?.name||'',slug:String(n.id||n._id||n.slug||''),title:n.title,date:String(n.date||'').slice(0,10),
-    performers:(n.performers||[]).map(p=>p.name).filter(Boolean),runLength:'',poster:bg.large||bg.full||n.poster||n.image||'',thumb:bg.small||bg.medium||n.poster||'',url:n.url||''};
+    performers:(n.performers||[]).map(p=>p.name).filter(Boolean),runLength:'',poster:bg.large||bg.full||n.poster||n.image||'',
+    // Some "large" backgrounds are square canvases with the still padded in white; the card swaps to these when the poster is not landscape.
+    posterAlt:[...new Set([bg.full,n.image,n.poster].filter(Boolean))],thumb:bg.small||bg.medium||n.poster||'',url:n.url||''};
 }
 export function makeTpdbClient(getKey,fetchImpl=globalThis.fetch.bind(globalThis)){
   return {async search(params){
