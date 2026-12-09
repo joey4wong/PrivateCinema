@@ -206,12 +206,19 @@ function openPicker(item){
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
 function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
-// Search: a glass magnifier that expands into a field.
-const bar=$('searchbar'),toggle=$('searchToggle');
-function setSearch(open){bar.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open));search.tabIndex=open?0:-1;if(open)setTimeout(()=>search.focus(),60);}
-toggle.addEventListener('click',()=>{const open=bar.classList.contains('open');if(!open)setSearch(true);else if(!search.value)setSearch(false);else search.focus();});
-search.addEventListener('blur',()=>{if(!search.value)setTimeout(()=>{if(document.activeElement!==search&&document.activeElement!==toggle)setSearch(false);},120);});
-search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();search.value='';render();setSearch(false);toggle.focus();}});
+// Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
+const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
+function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
+function setMode(next){
+  if(next===mode){if(mode==='search')search.focus();else window.scrollTo({top:0,behavior:'smooth'});return;}
+  mode=next;favOnly=mode==='fav';
+  for(const b of pnav.querySelectorAll('[data-mode]')){const on=b.dataset.mode===mode;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+  moveInd();bar.hidden=mode!=='search';$('library').classList.toggle('searching',mode==='search');
+  if(mode==='search')setTimeout(()=>search.focus(),60);else search.value='';
+  render();window.scrollTo({top:0,behavior:'smooth'});}
+pnav.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode);});
+new ResizeObserver(moveInd).observe(pnav);document.fonts?.ready.then(moveInd);
+search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setMode('home');pnav.querySelector('[data-mode=home]').focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menuEl){closeMenu();return;}if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(filter)setFilter(null);});search.addEventListener('input',render);
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
@@ -359,8 +366,6 @@ async function syncFavs(){if(favSynced||!signedIn())return;favSynced=true;
 async function toggleFav(item){const id=item.driveItem.id,on=!favs.has(id);on?favs.add(id):favs.delete(id);store.set(FAV_KEY,[...favs]);render();
   toast(on?`Added to favorites`:`Removed from favorites`);
   if(signedIn())writeAppFile(FAV_FILE,{ids:[...favs]}).catch(()=>{});}
-const favBtn=$('favToggle');
-favBtn.addEventListener('click',()=>{favOnly=!favOnly;favBtn.setAttribute('aria-pressed',String(favOnly));render();window.scrollTo({top:0,behavior:'smooth'});});
 // ---- Right-click (long-press on touch) menu: Favorite, Delete ----
 let menuEl=null,menuY=0;
 function closeMenu(){if(!menuEl)return;menuEl.remove();menuEl=null;document.querySelector('.card-wrap.menu-on')?.classList.remove('menu-on');}
