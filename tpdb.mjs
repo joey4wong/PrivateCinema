@@ -33,7 +33,12 @@ function publicScene(n){
 export function makeTpdbClient(getKey,fetchImpl=globalThis.fetch.bind(globalThis)){
   return {async search(params){
     const key=getKey();if(!key)throw new Error('No ThePornDB key');
-    const r=await fetchImpl(`${API}/scenes?${new URLSearchParams({...params,per_page:'25'})}`,{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+    // Busy or rate-limited (several cards match at once on first load): wait and retry instead of giving up.
+    let r;for(let attempt=0;;attempt++){
+      r=await fetchImpl(`${API}/scenes?${new URLSearchParams({...params,per_page:'25'})}`,{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+      if(!(r.status===429||r.status>=500)||attempt>=3)break;
+      const wait=Math.min(8000,(Number(r.headers?.get?.('Retry-After'))*1000)||800*2**attempt);await new Promise(ok=>setTimeout(ok,wait));
+    }
     if(!r.ok)throw new Error(`ThePornDB HTTP ${r.status}`);
     const j=await r.json();if(!Array.isArray(j.data))throw new Error('ThePornDB error');return j.data;}};
 }

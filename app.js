@@ -1,7 +1,7 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
-import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=23';
+import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=36';
 import {signIn,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=22';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -157,6 +157,8 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
+  // "unsupported" saved before this browser had a ThePornDB key (or while it failed) is looked up again.
+  if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   const ttl=v.result.status==='matched'?30*864e5:864e5;return Date.now()-v.t<ttl?v.result:null;}
 function applyScene(item,scene){item.scene=scene;item.title=scene.title;item.poster=scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
@@ -172,7 +174,9 @@ async function matchOne(item){
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
     // Also ask ThePornDB when the official catalog has no match (older scenes, or a label word such as "Blacked" inside another studio's title).
-    if((result.status==='unsupported'||result.status==='none')&&tpdbKey()){const t=await findTpdbScene(file.name,tpdb).catch(()=>null);if(t&&(t.status!=='unsupported'||result.status==='unsupported'))result=t;}
+    if((result.status==='unsupported'||result.status==='none')&&tpdbKey()){
+      // A failed request is not cached as "no match"; the card is retried on the next load.
+      const t=await findTpdbScene(file.name,tpdb);if(t.status!=='unsupported'||result.status==='unsupported')result=t;}
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
     store.set(matchKey(file),{t:Date.now(),result});
   }
