@@ -8,14 +8,20 @@ const REDIRECT=()=>location.origin+location.pathname;
 const b64url=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const load=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}};
 
-export async function signIn(pending){
+// Microsoft gives browser apps a refresh token that lasts only 24 hours, so a daily re-sign-in is normal.
+// It is done silently first (prompt=none for the account used last time); only if Microsoft needs
+// the user does it fall back to the account picker.
+const HINT='pc:ms:hint';
+export async function signIn(pending,{interactive=false}={}){
   const verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
   const state=b64url(crypto.getRandomValues(new Uint8Array(16)));
-  sessionStorage.setItem(PKCE,JSON.stringify({verifier,state}));
-  if(pending)sessionStorage.setItem(PENDING,JSON.stringify(pending));
+  const hint=localStorage.getItem(HINT)||'';const silent=!interactive&&!!hint;
+  sessionStorage.setItem(PKCE,JSON.stringify({verifier,state,silent}));
+  if(pending)sessionStorage.setItem(PENDING,JSON.stringify(pending));else sessionStorage.removeItem(PENDING);
   const q=new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:REDIRECT(),scope:SCOPES,
-    code_challenge:challenge,code_challenge_method:'S256',state,prompt:'select_account'});
+    code_challenge:challenge,code_challenge_method:'S256',state,prompt:silent?'none':'select_account'});
+  if(hint)q.set('login_hint',hint);
   location.assign(`${AUTH}/authorize?${q}`);
 }
 async function tokenRequest(params){
@@ -24,6 +30,7 @@ async function tokenRequest(params){
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.access_token)throw new Error(j.error_description?.split('\n')[0]||`Sign-in failed (HTTP ${r.status})`);
   const t={access:j.access_token,refresh:j.refresh_token,scope:j.scope||'',exp:Date.now()+(j.expires_in-120)*1000};
+  try{const c=JSON.parse(atob(j.id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));const u=c.preferred_username||c.email;if(u)localStorage.setItem(HINT,u);}catch{}
   localStorage.setItem(TOKENS,JSON.stringify(t));return t.access;
 }
 // Call on load. Returns {pending} after a sign-in redirect, null otherwise.
@@ -34,7 +41,11 @@ export async function finishSignIn(){
   const pkce=JSON.parse(sessionStorage.getItem(PKCE)||'null');
   const pending=JSON.parse(sessionStorage.getItem(PENDING)||'null');
   sessionStorage.removeItem(PKCE);sessionStorage.removeItem(PENDING);
-  if(q.has('error'))throw new Error(q.get('error_description')||'Sign-in was cancelled.');
+  if(q.has('error')){
+    // Silent sign-in needs the user (no Microsoft session, consent, etc.): show the account picker instead.
+    if(pkce?.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(q.get('error'))){
+      await signIn(pending,{interactive:true});return {redirecting:true};}
+    throw new Error(q.get('error_description')?.split('\n')[0]||'Sign-in was cancelled.');}
   if(!pkce||pkce.state!==q.get('state'))throw new Error('Sign-in was interrupted. Try again.');
   await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:pkce.verifier});
   return {pending};
@@ -59,8 +70,9 @@ export async function deleteItem(driveId,itemId){
   if(r.status===401){const t=load(TOKENS);if(t){t.exp=0;localStorage.setItem(TOKENS,JSON.stringify(t));}
     tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
     r=await fetch(url,{method:'DELETE',headers:{Authorization:'Bearer '+tok}});}
-  if(r.status===404)return; // already gone
+  if(r.status===404)return 'missing'; // already gone, or not visible to this account: the caller checks
   if(!r.ok){if(r.status===401)signOut();throw Object.assign(new Error(`Delete failed (HTTP ${r.status})`),{status:r.status});}
+  return 'deleted';
 }
 
 // Restores a file from the OneDrive recycle bin (OneDrive personal only).

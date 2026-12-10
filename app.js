@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {signIn,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=22';
+import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -328,7 +328,7 @@ document.addEventListener('keydown',e=>{
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
 async function init(){let pending=null;
-  try{const done=await finishSignIn();pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
+  try{const done=await finishSignIn();if(done?.redirecting)return;pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
   if(pending)afterOpen=()=>{const item=entries.find(x=>x.driveItem?.id===pending.id);if(item)removeVideo(item);else toast('That video is no longer in the library.');};
   if(demo){entries=[sample];inApp(true);render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
@@ -348,7 +348,7 @@ function toast(text,action){let n=document.getElementById('toast');if(!n){n=docu
 async function removeVideo(item,wrap){
   const file=item.driveItem;if(!file||deleted.has(file.id))return;
   const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
-  if(!signedIn()){signIn({id:file.id});return;}
+  if(!signedIn()){toast('Signing in to Microsoft to delete…');setTimeout(()=>signIn({id:file.id}),700);return;}
   deleted.add(file.id);if(current===item)close();
   const finish=()=>{entries=entries.filter(x=>x!==item);driveItems=driveItems.filter(x=>x.id!==file.id);
     const saved=store.get(LIST);if(saved?.items)store.set(LIST,{...saved,items:saved.items.filter(x=>x.id!==file.id)});render();};
@@ -356,10 +356,13 @@ async function removeVideo(item,wrap){
   const putBack=()=>{deleted.delete(file.id);
     if(!entries.includes(item)){entries.push(item);if(!driveItems.some(x=>x.id===file.id))driveItems.push(file);const saved=store.get(LIST);if(saved?.items&&!saved.items.some(x=>x.id===file.id))store.set(LIST,{...saved,items:[...saved.items,(({'@content.downloadUrl':_,...rest})=>rest)(file)]});}
     render();};
-  try{await deleteItem(driveId,file.id);
+  try{const res=await deleteItem(driveId,file.id);
+    // 404 can mean "already gone" or "this account can't see the file". Confirm with the shared listing.
+    if(res==='missing'){let still=true;try{still=(await listShare(shareLink)).some(x=>x.id===file.id);}catch{}
+      if(still){putBack();signOut();toast('Not deleted: this Microsoft account cannot see the file. Delete again to sign in with the owner account.');return;}}
     toast(`Deleted “${item.title}”`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
   catch(e){putBack();
-    if(e?.status===401){signIn({id:file.id});return;}
+    if(e?.status===401){toast('Signing in to Microsoft to delete…');setTimeout(()=>signIn({id:file.id}),700);return;}
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});
