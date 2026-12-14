@@ -144,11 +144,18 @@ async function play(item){
       const start=(tries=15)=>{if(!live()||!el.paused||tries<=0)return;el.play().catch(()=>{});setTimeout(()=>start(tries-1),1000);};
       // After switching to software decoding the element can report "playing" while the clock stays at 0;
       // a pause + play once it has data gets it moving. Stops as soon as time advances.
-      const kick=(tries=20)=>{if(!live()||tries<=0)return;const t0=el.currentTime;setTimeout(()=>{if(!live())return;if(el.currentTime>t0+.05)return;
+      // If software decoding can't start it either (VC-1/WMV, some MPEG-2), say so instead of spinning forever.
+      const giveUp=()=>{if(live()&&el.currentTime<.1)message('This video format can’t play in the browser. Convert it to MP4 (H.264) to watch it here.');};
+      const kick=(tries=20)=>{if(!live())return;if(tries<=0){giveUp();return;}const t0=el.currentTime;setTimeout(()=>{if(!live())return;if(el.currentTime>t0+.05)return;
         if(el.readyState>=3){el.pause();el.play().catch(()=>{});}else if(el.paused)el.play().catch(()=>{});kick(tries-1);},1500);};
       const toSoftware=()=>{if(software||!live())return;software=true;try{el.enableSoftwareDecoding();}catch{}kick();};
       el.addEventListener('error',()=>{if(!live())return;if(!software)toSoftware();else message('Could not play this video. Its format or OneDrive link may be unavailable.');});
       el.addEventListener('canplay',()=>{start();setTimeout(()=>{if(live()&&!software&&el.currentTime<0.1)toSoftware();},8000);},{once:true});
+      // movi-player can switch to its "Format Unsupported" screen without firing any event: watch for it.
+      const watch=setInterval(()=>{if(!live()||software||el.currentTime>.1){clearInterval(watch);return;}if(el._isUnsupported){clearInterval(watch);toSoftware();}},400);
+      setTimeout(()=>clearInterval(watch),20000);
+      // No canplay at all within 15 s: try software decoding anyway.
+      setTimeout(()=>{if(live()&&!software&&el.currentTime<.1)toSoftware();},15000);
       pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
     }catch{if(version===loadVersion)message('Could not load the player. Check the connection and try again.');}
     return;
