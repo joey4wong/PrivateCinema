@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=2';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=3';
 import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -14,7 +14,8 @@ const tpdb=makeTpdbClient(tpdbKey);
 // Japanese files: a code right after the date of a renamed file, or a raw name no Western parser claims.
 const javOf=name=>{const j=detectJav(name);if(!j)return null;return parseNamed(name,j.code)||(!parseFilename(name).site&&!parseGeneric(name).label)?j:null;};
 async function javSearch(params){const key=tpdbKey();if(!key)return [];
-  const r=await fetch('https://api.theporndb.net/jav?'+new URLSearchParams({...params,per_page:'10'}),{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+  let r;for(let i=0;;i++){r=await fetch('https://api.theporndb.net/jav?'+new URLSearchParams({...params,per_page:'10'}),{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+    if(!(r.status===429||r.status>=500)||i>=3)break;await new Promise(ok=>setTimeout(ok,(Number(r.headers.get('Retry-After'))*1000)||800*2**i));}
   if(!r.ok)throw new Error(`ThePornDB HTTP ${r.status}`);const j=await r.json();return Array.isArray(j.data)?j.data:[];}
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
@@ -163,7 +164,8 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
-  if(v.result.scene?.site==='jav'&&v.result.scene.ver!==2)return null; // older JAV results: titles not cleaned yet
+  // Japanese files: only current JAV results count (older ones, or Western /scenes matches on the same date, are redone).
+  if(javOf(file.name)?v.result.scene?.site!=='jav'||v.result.scene.ver!==3:v.result.scene?.site==='jav')return null;
   // "unsupported" saved before this browser had a ThePornDB key (or while it failed) is looked up again.
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
@@ -194,6 +196,21 @@ async function matchOne(item){
     if(picked){applyScene(item,picked);item.manual=true;if(!result.candidates?.length&&result.scene)item.match={...result,candidates:[result.scene]};return;}}
   if(result.status==='matched')applyScene(item,result.scene);
 }
+// Japanese cards: write performer names given-name first like the rest of the library ("Hatano Yui" -> "Yui Hatano"
+// when that order is already known), and move a known performer name off the end of a title onto the performer line.
+function tidyJavNames(){
+  const key=n=>norm(n),known=new Map();
+  for(const e of entries)for(const p of e.scene?.performers||[])if(e.scene.site!=='jav'||p.split(' ').length===2)known.set(key(p),p);
+  const order=new Map();for(const e of entries)for(const p of e.scene?.performers||[])order.set(key(p),(order.get(key(p))||0)+1);
+  const pick=p=>{const w=p.trim().split(/\s+/);if(w.length!==2)return p;const r=`${w[1]} ${w[0]}`;return (order.get(key(r))||0)>(order.get(key(p))||0)?r:p;};
+  for(const e of entries){const s=e.scene;if(s?.site!=='jav')continue;
+    s.performers=[...new Set(s.performers.map(pick))];
+    if(!s.performers.length)for(const p of order.keys()){const name=[...known.values()].find(n=>key(n)===p);if(!name)continue;
+      for(const v of [name,name.split(' ').reverse().join(' ')]){if(norm(s.title).endsWith(key(v))&&norm(s.title)!==key(v)){
+        s.title=s.title.replace(new RegExp(`[\\s.:-]*${v.split(' ').join('[\\s.]+')}\\s*$`,'i'),'').trim();s.performers=[pick(name)];break;}}
+      if(s.performers.length)break;}
+    applyScene(e,s);}
+}
 async function enrich(){
   const todo=entries.filter(e=>!e.cached&&(javOf(e.driveItem.name)||parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
@@ -201,6 +218,7 @@ async function enrich(){
   update();const queue=[...todo];
   await Promise.all(Array.from({length:6},async()=>{for(let item;(item=queue.shift());){
     try{await matchOne(item);}catch{failed++;}done++;update();}}));
+  tidyJavNames();render();
 }
 function openPicker(item){
   const list=$('pickerList');list.replaceChildren();$('pickerTitle').textContent=item.fallback.title;

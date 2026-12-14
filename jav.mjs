@@ -53,6 +53,8 @@ export function cleanTitle(title,performers=[],code=''){
   return {title:t.replace(/[\s:,-]+$/,'').trim(),performers:who};
 }
 
+// AV Entertainments hosts the full Blu-ray/DVD jacket (front + back, ~1280x716) for many censored codes.
+const aveCovers=j=>[`https://imgs02.aventertainments.com/new/bigcover/dvd1${j.id}.webp`,`https://imgs02.aventertainments.com/vodimages/xlarge/${j.id}.webp`];
 function uncensoredCovers(j){
   const id=encodeURIComponent(j.id);
   switch(j.studio){
@@ -65,7 +67,7 @@ function uncensoredCovers(j){
   }
 }
 
-const scene=(j,o)=>({site:'jav',ver:2,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
+const scene=(j,o)=>({site:'jav',ver:3,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
   performers:o.performers||[],runLength:'',poster:o.covers?.[0]||'',posterAlt:(o.covers||[]).slice(1),thumb:o.covers?.[0]||'',url:'',jacket:!!o.jacket});
 
 /** Returns {status:'matched'|'none'|'unsupported', scene?}. tpdbSearch(params) -> ThePornDB /jav results. */
@@ -80,10 +82,10 @@ export async function findJavScene(filename,tpdbSearch){
       const c=cleanTitle(n.title,(n.performers||[]).map(p=>p.name).filter(Boolean),j.code);
       const fb=named?cleanTitle(named.title,c.performers):{title:''};
       return {status:'matched',scene:scene(j,{label:n.site?.name||named?.label,title:c.title||fb.title,date:String(n.date).slice(0,10),
-        performers:c.performers,covers:[n.image,bg.full,bg.large,n.poster].filter(Boolean),jacket:true})};}
+        performers:c.performers,covers:[...aveCovers(j),n.image,bg.full,bg.large].filter(Boolean),jacket:true})};}
     if(!named)return {status:pick.length?'ambiguous':'none',candidates:[]};
   }
   if(j.kind==='uncensored'||named)
-    return {status:'matched',scene:scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?cleanTitle(named.title).title:'',date:named?.date||j.date||'',covers:uncensoredCovers(j)})};
+    return {status:'matched',scene:scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?cleanTitle(named.title).title:'',date:named?.date||j.date||'',covers:j.kind==='censored'?aveCovers(j):uncensoredCovers(j),jacket:j.kind==='censored'})};
   return {status:'none'};
 }
