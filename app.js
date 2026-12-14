@@ -363,6 +363,8 @@ function metaLine(item){const m=metaOf(item),line=document.createElement('div');
   if(m.code&&typeof m.censored==='boolean'){const k=document.createElement('span');k.className='meta-cens'+(m.censored?'':' unc');k.textContent=m.censored?'Censored':'Uncensored';tail.push(k);}
   if(m.date){const d=document.createElement('span');d.className='meta-date';d.textContent=m.date;tail.push(d);}
   if(m.size){const z=document.createElement('span');z.className='meta-size';z.textContent=fmtSize(m.size);z.title=m.size.toLocaleString('en-US')+' bytes';tail.push(z);}
+  // File format from the OneDrive filename extension, e.g. MKV / MP4 / AVI.
+  {const ext=(item.driveItem?.name||'').match(/\.([a-z0-9]{2,5})$/i)?.[1];if(ext){const x=document.createElement('span');x.className='meta-fmt';x.textContent=ext.toUpperCase();tail.push(x);}}
   const sep=()=>{const s=document.createElement('span');s.className='sep';s.textContent='·';return s;};
   // Two lines: performers · label on top, date · size below (each ellipsizes on its own).
   const head=document.createElement('div');head.className='meta-head';parts.forEach((p,i)=>{if(i)head.append(sep());head.append(p);});
