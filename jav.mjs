@@ -67,7 +67,7 @@ function uncensoredCovers(j){
   }
 }
 
-const scene=(j,o)=>({site:'jav',ver:4,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
+const scene=(j,o)=>({site:'jav',ver:4,censored:j.kind==='censored',slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
   performers:o.performers||[],runLength:'',poster:o.covers?.[0]||'',posterAlt:(o.covers||[]).slice(1),thumb:o.covers?.[0]||'',url:'',jacket:!!o.jacket});
 
 /** Returns {status:'matched'|'none'|'unsupported', scene?}. tpdbSearch(params) -> ThePornDB /jav results. */

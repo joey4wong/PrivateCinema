@@ -1,8 +1,8 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=20';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=4';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
 import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -164,7 +164,16 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matches persist across visits (localStorage). Key includes id, size and name, so renames re-match.
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
-function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
+// Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
+const JAV_META='pc:jav:meta:v1';let javMeta=store.get(JAV_META)||{};
+const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
+function metaScene(file){const m=javMeta[file?.id];if(!m?.code)return null;const covers=(m.covers||[]).filter(Boolean);
+  return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
+    runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
+async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
+  if(j&&typeof j.items==='object'){javMeta=j.items;store.set(JAV_META,javMeta);}}catch{}}
+function cachedMatch(file){const side=metaScene(file);if(side)return {status:'matched',scene:side};
+  const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
   // Japanese files: only current JAV results count (older ones, or Western /scenes matches on the same date, are redone).
   if(javOf(file.name)?v.result.scene?.site!=='jav'||v.result.scene.ver!==4:v.result.scene?.site==='jav')return null;
   // "unsupported" saved before this browser had a ThePornDB key (or while it failed) is looked up again.
@@ -288,7 +297,7 @@ async function openLibrary({password,keys}){
   if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
-  try{driveItems=await listing;}
+  try{driveItems=await listing;await loadJavMeta(driveItems.metaUrl);}
   catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{listing=null;}lastLoad=Date.now();
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
@@ -312,7 +321,8 @@ const randRank=new Map();
 function metaOf(item){const s=item.scene,f=item.driveItem,name=f?.name||'';
   const date=s?.date||(name?(parseFilename(name).date||parseGeneric(name).date):'')||'';
   const code=s?.code||(name?javOf(name)?.code:'')||'';
-  return {performers:s?.performers||[],label:s?.label||'',code,date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
+  const censored=s?.site==='jav'&&typeof s.censored==='boolean'?s.censored:(code&&name?javOf(name)?.kind==='censored':null);
+  return {performers:s?.performers||[],label:s?.label||'',code,censored,date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
 function matchesQuery(item,q){if(!q)return true;const m=metaOf(item);
   return [item.title,item.subtitle,m.label,m.code,...m.performers].filter(Boolean).join(' ').toLocaleLowerCase().includes(q);}
 function matchesFilter(item){if(!filter)return true;const m=metaOf(item),v=norm(filter.value);
@@ -327,6 +337,8 @@ function metaLine(item){const m=metaOf(item),line=document.createElement('div');
   const parts=[...m.performers.slice(0,2).map(p=>link('performer',p))];if(m.label)parts.push(link('label',m.label));
   // Japanese videos: the code (番号) leads the second line, e.g. MKBD-S94 · 2015-03-13 · 5.16 GB.
   const tail=[];if(m.code){const c=document.createElement('span');c.className='meta-code';c.textContent=m.code;tail.push(c);}
+  // Japanese videos also say whether they are censored or uncensored.
+  if(m.code&&typeof m.censored==='boolean'){const k=document.createElement('span');k.className='meta-cens'+(m.censored?'':' unc');k.textContent=m.censored?'Censored':'Uncensored';tail.push(k);}
   if(m.date){const d=document.createElement('span');d.className='meta-date';d.textContent=m.date;tail.push(d);}
   if(m.size){const z=document.createElement('span');z.className='meta-size';z.textContent=fmtSize(m.size);z.title=m.size.toLocaleString('en-US')+' bytes';tail.push(z);}
   const sep=()=>{const s=document.createElement('span');s.className='sep';s.textContent='·';return s;};
