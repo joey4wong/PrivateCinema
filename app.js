@@ -142,7 +142,11 @@ async function play(item){
       const live=()=>version===loadVersion&&player===el;
       // play() right after src is set is ignored in software mode, so keep nudging until it runs.
       const start=(tries=15)=>{if(!live()||!el.paused||tries<=0)return;el.play().catch(()=>{});setTimeout(()=>start(tries-1),1000);};
-      const toSoftware=()=>{if(software||!live())return;software=true;try{el.enableSoftwareDecoding();}catch{}start();};
+      // After switching to software decoding the element can report "playing" while the clock stays at 0;
+      // a pause + play once it has data gets it moving. Stops as soon as time advances.
+      const kick=(tries=20)=>{if(!live()||tries<=0)return;const t0=el.currentTime;setTimeout(()=>{if(!live())return;if(el.currentTime>t0+.05)return;
+        if(el.readyState>=3){el.pause();el.play().catch(()=>{});}else if(el.paused)el.play().catch(()=>{});kick(tries-1);},1500);};
+      const toSoftware=()=>{if(software||!live())return;software=true;try{el.enableSoftwareDecoding();}catch{}kick();};
       el.addEventListener('error',()=>{if(!live())return;if(!software)toSoftware();else message('Could not play this video. Its format or OneDrive link may be unavailable.');});
       el.addEventListener('canplay',()=>{start();setTimeout(()=>{if(live()&&!software&&el.currentTime<0.1)toSoftware();},8000);},{once:true});
       pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
