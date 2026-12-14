@@ -357,8 +357,9 @@ function metaLine(item){const m=metaOf(item),line=document.createElement('div');
   const link=(type,value)=>{const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='meta-link'+(filter&&filter.type===type&&norm(filter.value)===norm(value)?' on':'');
     b.textContent=value;b.title=value;b.addEventListener('click',e=>{e.stopPropagation();setFilter(filter&&filter.type===type&&norm(filter.value)===norm(value)?null:{type,value});});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click();}});return b;};
   const parts=[...m.performers.slice(0,2).map(p=>link('performer',p))];if(m.label)parts.push(link('label',m.label));
-  // Japanese videos: the code (番号) leads the second line, e.g. MKBD-S94 · 2015-03-13 · 5.16 GB.
-  const tail=[];if(m.code){const c=document.createElement('span');c.className='meta-code';c.textContent=m.code;tail.push(c);}
+  // Japanese videos: the code (番号) leads the first line, e.g. PT-71 · Yui Hatano · Studio Teriyaki.
+  if(m.code){const c=document.createElement('span');c.className='meta-code';c.textContent=m.code;parts.unshift(c);}
+  const tail=[];
   // Japanese videos also say whether they are censored or uncensored.
   if(m.code&&typeof m.censored==='boolean'){const k=document.createElement('span');k.className='meta-cens'+(m.censored?'':' unc');k.textContent=m.censored?'Censored':'Uncensored';tail.push(k);}
   if(m.date){const d=document.createElement('span');d.className='meta-date';d.textContent=m.date;tail.push(d);}
