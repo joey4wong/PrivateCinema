@@ -25,20 +25,22 @@ export async function listShare(link){
   catch(e){if(!/HTTP 400/.test(String(e?.message)))throw e;query=`$select=${FIELDS}&$expand=thumbnails`;first=await get(root());}
   // Subfolders are listed in parallel; results keep folder order.
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
-  let metaUrl='';
-  async function walk(data,depth){const out=[];
+  // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
+  let metaUrl='';const coverUrls={};
+  async function walk(data,depth,covers=false){const out=[];
     while(data){const parts=[];
       for(const item of data.value||[]){
         if(depth===0&&item.file&&item.name==='.cinema-meta.json')metaUrl=item['@content.downloadUrl']||'';
+        if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))parts.push([item]);
-        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1)));
+        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
       }
       for(const part of await Promise.all(parts))out.push(...part);
       data=data['@odata.nextLink']?await get(data['@odata.nextLink']):null;
     }
     return out;
   }
-  const list=await walk(first,0);list.metaUrl=metaUrl;return list;
+  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;return list;
 }
 export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
 export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.video.duration)/1000:0;

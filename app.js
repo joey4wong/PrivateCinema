@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=20';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=21';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
@@ -167,7 +167,9 @@ const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
-function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;const covers=(m.covers||[]).filter(Boolean);
+let coverFiles={};
+function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;
+  const own=m.coverFile&&coverFiles[m.coverFile],covers=[own,...(m.covers||[])].filter(Boolean); // JavBus cover kept in OneDrive first
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
@@ -297,7 +299,7 @@ async function openLibrary({password,keys}){
   if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
-  try{driveItems=await listing;await loadJavMeta(driveItems.metaUrl);}
+  try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};await loadJavMeta(driveItems.metaUrl);}
   catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{listing=null;}lastLoad=Date.now();
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
