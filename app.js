@@ -3,7 +3,7 @@ import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi,startsInSoftwa
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
-import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=24';
+import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions,ownerDownloadUrl} from './msauth.mjs?v=25';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -126,7 +126,9 @@ async function play(item){
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
     if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
-  const url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
+  let url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
+  // Signed in: use the owner's Graph link; the share link gets HTTP 429 per file after heavy use.
+  if(file){const own=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);if(version!==loadVersion)return;if(own)url=own;}
   message('Loading player…');
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
@@ -170,8 +172,8 @@ async function play(item){
       if(refreshed){message('Could not play this video. Its format or OneDrive link may be unavailable.');return;}
       refreshed=true;const position=el.currentTime;
       try{
-        driveItems=await listShare(shareLink);lastLoad=Date.now();
-        const fresh=driveItems.find(x=>x.id===file.id),newUrl=fresh&&downloadUrl(fresh);
+        let newUrl=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
+        if(!newUrl){driveItems=await listShare(shareLink);lastLoad=Date.now();const fresh=driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
         if(!newUrl||version!==loadVersion)throw new Error('Video URL unavailable');
         el.src=newUrl;
         if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});

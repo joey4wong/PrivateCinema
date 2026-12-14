@@ -64,6 +64,15 @@ export async function accessToken(){
   return refreshing;
 }
 export const signedIn=()=>!!load(TOKENS)?.access;
+// The anonymous share link's download.aspx URL is throttled per file by OneDrive: whole-file requests
+// (Range: bytes=0-, what <video> sends first) get HTTP 429 for about an hour (seen 2026-12-14 on 28 of 64 files).
+// When the owner is signed in, Graph's own download URL is not affected, so playback uses it first.
+export async function ownerDownloadUrl(driveId,itemId,{timeout=6000}={}){
+  if(!load(TOKENS)?.access)return null;
+  try{const tok=await accessToken();if(!tok)return null;const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),timeout);
+    const r=await fetch(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}?select=id,@microsoft.graph.downloadUrl`,{headers:{Authorization:'Bearer '+tok},signal:ctl.signal}).finally(()=>clearTimeout(tm));
+    if(!r.ok)return null;return (await r.json())['@microsoft.graph.downloadUrl']||null;}catch{return null;}
+}
 export function signOut({forgetAccount=false}={}){localStorage.removeItem(TOKENS);if(forgetAccount)localStorage.removeItem(HINT);}
 
 // ---- Sign-in in a small pop-up window: the page stays where it is, the window closes itself. ----
