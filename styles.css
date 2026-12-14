@@ -105,7 +105,7 @@ body:has(#unlock:not([hidden])) .topbar{display:none}
 /* card meta under the title: hidden until hover on pointer devices */
 .card-meta{max-width:100%;min-height:36px;margin:5px 2px 0;font-size:12px;line-height:18px;color:var(--muted)}
 .card-meta .meta-head,.card-meta .meta-tail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card-meta .meta-fmt{font-weight:600;letter-spacing:.04em}.card-meta .meta-cens{color:var(--muted)}.card-meta .meta-cens.unc{color:var(--text,inherit)}.card-meta .meta-code{color:var(--text,inherit);font-weight:600;letter-spacing:.02em}
+.card-meta .meta-cens{color:var(--muted)}.card-meta .meta-cens.unc{color:var(--text,inherit)}.card-meta .meta-code{color:var(--text,inherit);font-weight:600;letter-spacing:.02em}
 .card-meta .sep{margin:0 4px;color:var(--dim)}
 .meta-link{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}.meta-link:hover,.meta-link:focus-visible,.meta-link.on{color:var(--pink);outline:none}
 @media(hover:hover){.card-meta{opacity:0;transform:translateY(-3px);transition:opacity .2s,transform .2s}.card-wrap:hover .card-meta,.card-wrap:focus-within .card-meta{opacity:1;transform:none}}
