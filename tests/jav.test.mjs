@@ -24,7 +24,7 @@ test('uncensored cover from code; censored jacket from ThePornDB', async () => {
   const fake=async()=>[{external_id:'cwpbd-138',date:'2015-11-07',title:'CWPBD-138 - Catwalk Poison 138',site:{name:'Catwalk'},performers:[{name:'Yui Hatano'}],image:'https://img/j.webp',background:{full:'https://img/b.jpg'}},
     {external_id:'cwpbd-1380',date:'2016-01-01',title:'x',site:{name:'y'}}];
   const r=await findJavScene('CWPBD-138.mp4',fake);
-  assert.equal(r.status,'matched');assert.equal(r.scene.poster,'https://img/j.webp');assert.equal(r.scene.jacket,true);
+  assert.equal(r.status,'matched');assert.equal(r.scene.poster,'https://imgs02.aventertainments.com/new/bigcover/dvd1cwpbd-138.webp');assert.ok(r.scene.posterAlt.includes('https://img/j.webp'));assert.equal(r.scene.jacket,true);
   assert.equal(r.scene.title,'Catwalk Poison 138');assert.deepEqual(r.scene.performers,['Yui Hatano']);
 });
 import {cleanTitle} from '../jav.mjs';
