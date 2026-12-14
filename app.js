@@ -1,9 +1,9 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi,startsInSoftware} from './onedrive.mjs?v=24';
+import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=24';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
-import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
+import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=24';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
@@ -411,7 +411,10 @@ document.addEventListener('keydown',e=>{
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
 async function init(){let pending=null;
-  try{const done=await finishSignIn();if(done?.redirecting)return;pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
+  try{const done=await finishSignIn();
+    // Inside the sign-in pop-up: tokens are stored, the window closes itself; don't load the library here.
+    if(done?.popup){if(!done.redirecting){document.body.replaceChildren();const n=document.createElement('p');n.className='popup-done';n.textContent='Signed in. You can close this window.';document.body.append(n);}return;}
+    if(done?.redirecting)return;pending=done?.pending||null;}catch(e){toast(e?.message||'Sign-in failed.');}
   if(pending)afterOpen=()=>{const item=entries.find(x=>x.driveItem?.id===pending.id);if(item)removeVideo(item);else toast('That video is no longer in the library.');};
   if(demo){entries=[sample];inApp(true);render();return;}
   try{const response=await fetch('./private/connection.enc.json',{method:'HEAD',cache:'no-store'});
@@ -428,11 +431,19 @@ let afterOpen=null;
 function toast(text,action){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
   const label=document.createElement('span');label.textContent=text;n.replaceChildren(label);
   if(action){const b=document.createElement('button');b.type='button';b.textContent=action.label;b.addEventListener('click',()=>{n.classList.remove('show');action.run();});n.append(b);}n.classList.remove('show');void n.offsetWidth;n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),action?6000:3200);}
+// Sign in through a small pop-up (opened straight from the click so it isn't blocked), then run next().
+function signInThen(next,{interactive=false}={}){
+  const win=openSignInWindow();
+  if(!win){toast('Pop-up blocked. Allow pop-ups for this site, then delete again.');return;}
+  toast('Sign in to Microsoft in the small window…');
+  signInPopup(win,{interactive}).then(next,e=>{try{win.close();}catch{}toast(e?.cancelled?'Sign-in cancelled. Nothing was deleted.':`${e?.message||'Sign-in failed.'} Nothing was deleted.`);});
+}
 async function removeVideo(item,wrap){
   const file=item.driveItem;if(!file||deleted.has(file.id))return;
   const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
-  if(!signedIn()){toast('Signing in to Microsoft to delete…');setTimeout(()=>signIn({id:file.id}),700);return;}
+  if(needsSignIn()){signInThen(()=>removeVideo(item,wrap));return;}
   deleted.add(file.id);if(current===item)close();
+  const stem=String(file.name||'').replace(/\.[^.]+$/,'').toLowerCase();
   const finish=()=>{entries=entries.filter(x=>x!==item);driveItems=driveItems.filter(x=>x.id!==file.id);
     const saved=store.get(LIST);if(saved?.items)store.set(LIST,{...saved,items:saved.items.filter(x=>x.id!==file.id)});render();};
   if(wrap){wrap.classList.add('removing');setTimeout(finish,260);}else finish();
@@ -442,10 +453,16 @@ async function removeVideo(item,wrap){
   try{const res=await deleteItem(driveId,file.id);
     // 404 can mean "already gone" or "this account can't see the file". Confirm with the shared listing.
     if(res==='missing'){let still=true;try{still=(await listShare(shareLink)).some(x=>x.id===file.id);}catch{}
-      if(still){putBack();signOut();toast('Not deleted: this Microsoft account cannot see the file. Delete again to sign in with the owner account.');return;}}
-    toast(`Deleted “${item.title}”`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
+      if(still){putBack();signOut({forgetAccount:true});toast('Not deleted: this Microsoft account cannot see the file.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item),{interactive:true})});return;}}
+    // Its info, cover and fanart go too (to the recycle bin, same as the video).
+    let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch{}
+    const art=artFiles[stem];delete artFiles[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
+    Object.keys(localStorage).filter(k=>k.startsWith(CACHE+file.id+':')).forEach(k=>localStorage.removeItem(k));
+    const n=extras?.files?.length||0;
+    toast(`Deleted “${item.title}”${n?` and ${n} related file${n>1?'s':''}`:''}`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);await restoreCompanions(driveId,extras);
+      if(art)artFiles[stem]=art;if(metaEntry)jm()[file.id]=metaEntry;putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
   catch(e){putBack();
-    if(e?.status===401){toast('Signing in to Microsoft to delete…');setTimeout(()=>signIn({id:file.id}),700);return;}
+    if(e?.status===401){toast('Microsoft needs you to sign in again.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item))});return;}
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});

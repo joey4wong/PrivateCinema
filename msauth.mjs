@@ -29,7 +29,9 @@ async function tokenRequest(params){
     body:new URLSearchParams({client_id:CLIENT_ID,scope:SCOPES,...params})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.access_token)throw new Error(j.error_description?.split('\n')[0]||`Sign-in failed (HTTP ${r.status})`);
-  const t={access:j.access_token,refresh:j.refresh_token,scope:j.scope||'',exp:Date.now()+(j.expires_in-120)*1000};
+  const prev=load(TOKENS);
+  const t={access:j.access_token,refresh:j.refresh_token,scope:j.scope||'',exp:Date.now()+(j.expires_in-120)*1000,
+    at:params.grant_type==='authorization_code'?Date.now():(prev?.at||0)};
   try{const c=JSON.parse(atob(j.id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));const u=c.preferred_username||c.email;if(u)localStorage.setItem(HINT,u);}catch{}
   localStorage.setItem(TOKENS,JSON.stringify(t));return t.access;
 }
@@ -37,6 +39,8 @@ async function tokenRequest(params){
 export async function finishSignIn(){
   const q=new URLSearchParams(location.search);
   if(!q.has('code')&&!q.has('error'))return null;
+  const popup=load(POPUP);
+  if(popup&&popup.state===q.get('state'))return finishPopup(q,popup);
   history.replaceState(null,'',REDIRECT());
   const pkce=JSON.parse(sessionStorage.getItem(PKCE)||'null');
   const pending=JSON.parse(sessionStorage.getItem(PENDING)||'null');
@@ -60,7 +64,89 @@ export async function accessToken(){
   return refreshing;
 }
 export const signedIn=()=>!!load(TOKENS)?.access;
-export function signOut(){localStorage.removeItem(TOKENS);}
+export function signOut({forgetAccount=false}={}){localStorage.removeItem(TOKENS);if(forgetAccount)localStorage.removeItem(HINT);}
+
+// ---- Sign-in in a small pop-up window: the page stays where it is, the window closes itself. ----
+// The window has to be opened straight from the click (browsers block pop-ups opened later),
+// so callers check needsSignIn() synchronously and open the window before any await.
+const POPUP='pc:ms:popup',POPUP_RESULT='pc:ms:popup-result';
+// True when deleting would hit Microsoft's sign-in: no tokens, or the 24-hour refresh token has run out.
+export function needsSignIn(){const t=load(TOKENS);if(!t?.access)return true;if(t.exp>Date.now()+60000)return false;
+  if(!t.refresh)return true;return !t.at||Date.now()-t.at>23*3600*1000;}
+export function openSignInWindow(){const w=480,h=640,x=Math.max(0,(screenX||0)+((outerWidth||w)-w)/2),y=Math.max(0,(screenY||0)+((outerHeight||h)-h)/2);
+  try{return window.open('about:blank','pc-signin',`popup,width=${w},height=${h},left=${Math.round(x)},top=${Math.round(y)}`);}catch{return null;}}
+async function popupUrl(group,interactive){
+  const verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+  const state=b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const hint=localStorage.getItem(HINT)||'';const silent=!interactive&&!!hint;
+  localStorage.setItem(POPUP,JSON.stringify({verifier,state,silent,group}));
+  const q=new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:REDIRECT(),scope:SCOPES,
+    code_challenge:challenge,code_challenge_method:'S256',state,prompt:silent?'none':'select_account'});
+  if(hint&&!interactive)q.set('login_hint',hint);
+  return `${AUTH}/authorize?${q}`;
+}
+// Resolves once the pop-up has stored fresh tokens; rejects (cancelled:true) if the user closes it.
+export async function signInPopup(win,{interactive=false}={}){
+  const group=b64url(crypto.getRandomValues(new Uint8Array(12)));localStorage.removeItem(POPUP_RESULT);
+  win.location.href=await popupUrl(group,interactive);
+  return new Promise((resolve,reject)=>{let over=false,closedFor=0;
+    const finish=(ok,err)=>{if(over)return;over=true;clearInterval(iv);clearTimeout(limit);removeEventListener('storage',onStore);ok?resolve():reject(err);};
+    const check=()=>{const r=load(POPUP_RESULT);if(!r||r.group!==group)return false;localStorage.removeItem(POPUP_RESULT);
+      r.ok?finish(true):finish(false,new Error(r.error||'Sign-in failed.'));return true;};
+    const onStore=e=>{if(e.key===POPUP_RESULT)check();};addEventListener('storage',onStore);
+    const iv=setInterval(()=>{if(check())return;let closed=false;try{closed=win.closed;}catch{}
+      if(closed){if(++closedFor>=6)finish(false,Object.assign(new Error('Sign-in window was closed.'),{cancelled:true}));}else closedFor=0;},500);
+    const limit=setTimeout(()=>finish(false,Object.assign(new Error('Sign-in timed out.'),{cancelled:true})),5*60*1000);});
+}
+// Runs inside the pop-up after Microsoft sends it back here: exchange the code, report, close.
+async function finishPopup(q,popup){
+  history.replaceState(null,'',REDIRECT());localStorage.removeItem(POPUP);
+  const report=r=>localStorage.setItem(POPUP_RESULT,JSON.stringify({group:popup.group,...r}));
+  try{
+    if(q.has('error')){
+      if(popup.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(q.get('error'))){
+        location.assign(await popupUrl(popup.group,true));return {popup:true,redirecting:true};}
+      throw new Error(q.get('error_description')?.split('\n')[0]||'Sign-in was cancelled.');}
+    await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:popup.verifier});
+    report({ok:true});
+  }catch(e){report({ok:false,error:e?.message||'Sign-in failed.'});}
+  setTimeout(()=>window.close(),150);return {popup:true};
+}
+
+// ---- Companion files: Name.nfo, Name.jpg, Name-fanart.jpg (and subtitles) next to Name.mp4, its
+// .cinema-meta.json entry, and its cover in .covers. Removed together with the video, restored by Undo. ----
+const GRAPH='https://graph.microsoft.com/v1.0';
+async function g(url,opts={}){const tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});
+  return fetch(url,{...opts,headers:{Authorization:'Bearer '+tok,...(opts.headers||{})}});}
+async function children(driveId,folderId){const out=[];let url=`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(folderId)}/children?$top=999&$select=id,name,eTag,file,folder`;
+  while(url){const r=await g(url);if(!r.ok)throw new Error(`List failed (HTTP ${r.status})`);const j=await r.json();out.push(...(j.value||[]));url=j['@odata.nextLink']||'';}return out;}
+// "Name-fanart.jpg" -> "Name", "Name.en.srt" -> "Name", "Name.nfo" -> "Name".
+export const companionStem=name=>{const n=String(name||'');const sub=/(\.[a-z]{2,3}(-[a-z]{2,4})?)?\.(srt|ass|ssa|vtt|sub|idx)$/i;
+  return sub.test(n)?n.replace(sub,''):n.replace(/(-(fanart|poster|thumb|landscape|banner|clearlogo|clearart|disc))?\.[^.]+$/i,'');};
+async function editMeta(driveId,metaId,edit){
+  for(let i=0;i<2;i++){const r=await g(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(metaId)}?$select=eTag`);if(!r.ok)return false;const {eTag}=await r.json();
+    const c=await g(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(metaId)}/content`);if(!c.ok)return false;const meta=await c.json();
+    if(!edit(meta))return false;
+    const p=await g(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(metaId)}/content`,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':eTag},body:JSON.stringify(meta,null,2)});
+    if(p.ok)return true;if(p.status!==412)return false;}
+  return false;}
+export async function deleteCompanions(driveId,file,isVideo){
+  const done={files:[],meta:null};const parent=file.parentReference?.id;if(!parent)return done;
+  const stem=String(file.name).replace(/\.[^.]+$/,'');const kids=await children(driveId,parent);
+  const targets=kids.filter(k=>k.file&&k.id!==file.id&&!isVideo(k.name)&&!k.name.startsWith('.')&&companionStem(k.name)===stem);
+  const metaFile=kids.find(k=>k.file&&k.name==='.cinema-meta.json');let entry=null;
+  if(metaFile){await editMeta(driveId,metaFile.id,meta=>{entry=meta?.items?.[file.id]||null;if(!entry)return false;delete meta.items[file.id];
+      // Its cover in .covers goes too, unless another entry still uses the same image.
+      if(entry.coverFile&&!Object.values(meta.items).some(v=>v?.coverFile===entry.coverFile))done.coverName=entry.coverFile;return true;})
+    &&(done.meta={metaId:metaFile.id,id:file.id,entry});}
+  if(done.coverName){const covers=kids.find(k=>k.folder&&k.name==='.covers');
+    if(covers){const c=(await children(driveId,covers.id)).find(k=>k.name===done.coverName);if(c)targets.push(c);}}
+  for(const t of targets){const r=await g(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(t.id)}`,{method:'DELETE'});if(r.ok||r.status===404)done.files.push({id:t.id,name:t.name});}
+  return done;}
+export async function restoreCompanions(driveId,done){
+  if(!done)return;for(const f of done.files||[])await restoreItem(driveId,f.id).catch(()=>{});
+  if(done.meta)await editMeta(driveId,done.meta.metaId,meta=>{if(!meta.items)meta.items={};meta.items[done.meta.id]=done.meta.entry;return true;});}
 
 // Moves the file to the OneDrive recycle bin. Throws {status} on failure; status 401 means sign in again.
 export async function deleteItem(driveId,itemId){
