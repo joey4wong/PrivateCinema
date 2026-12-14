@@ -67,11 +67,22 @@ function uncensoredCovers(j){
   }
 }
 
-const scene=(j,o)=>({site:'jav',ver:3,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
+const scene=(j,o)=>({site:'jav',ver:4,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
   performers:o.performers||[],runLength:'',poster:o.covers?.[0]||'',posterAlt:(o.covers||[]).slice(1),thumb:o.covers?.[0]||'',url:'',jacket:!!o.jacket});
 
 /** Returns {status:'matched'|'none'|'unsupported', scene?}. tpdbSearch(params) -> ThePornDB /jav results. */
-export async function findJavScene(filename,tpdbSearch){
+// Uncensored studios: ThePornDB's general scene index often has the cast. Its date search returns every scene of the
+// studio that day, so a result counts only when the studio and the (cleaned) title both match ours.
+async function uncensoredCast(sc,sceneSearch){
+  if(!sceneSearch||!sc.title||sc.title===sc.code||!sc.date)return [];
+  const want=low(sc.title).replace(/ /g,''),lab=low(sc.label).replace(/ /g,'');
+  const list=await sceneSearch({q:sc.title.split(/\s+/).slice(0,4).join(' '),date:sc.date});
+  const hit=list.filter(n=>{const site=low(n.site?.name).replace(/ /g,'');if(!site.includes(lab)&&!lab.includes(site))return false;
+    const names=(n.performers||[]).map(p=>p.name);const t=low(cleanTitle(n.title,names).title).replace(/ /g,'');
+    return t.length>=8&&(t===want||want.startsWith(t)||t.startsWith(want));});
+  return hit.length===1?(hit[0].performers||[]).map(p=>p.name).filter(Boolean):[];
+}
+export async function findJavScene(filename,tpdbSearch,sceneSearch){
   const j=detectJav(filename);if(!j)return {status:'unsupported'};
   const named=parseNamed(filename,j.code);
   if(j.kind==='censored'&&tpdbSearch){
@@ -85,7 +96,9 @@ export async function findJavScene(filename,tpdbSearch){
         performers:c.performers,covers:[...aveCovers(j),n.image,bg.full,bg.large].filter(Boolean),jacket:true})};}
     if(!named)return {status:pick.length?'ambiguous':'none',candidates:[]};
   }
-  if(j.kind==='uncensored'||named)
-    return {status:'matched',scene:scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?cleanTitle(named.title).title:'',date:named?.date||j.date||'',covers:j.kind==='censored'?aveCovers(j):uncensoredCovers(j),jacket:j.kind==='censored'})};
+  if(j.kind==='uncensored'||named){const sc=scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?cleanTitle(named.title).title:'',date:named?.date||j.date||'',covers:j.kind==='censored'?aveCovers(j):uncensoredCovers(j),jacket:j.kind==='censored'});
+    if(j.kind==='uncensored'){let cast=[];try{cast=await uncensoredCast(sc,sceneSearch);}catch{}
+      if(cast.length){const c=cleanTitle(sc.title,cast);sc.title=c.title||sc.title;sc.performers=cast;}}
+    return {status:'matched',scene:sc};}
   return {status:'none'};
 }

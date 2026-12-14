@@ -34,3 +34,11 @@ test('title cleanup', () => {
   assert.deepEqual(cleanTitle('Kirari 94 Cream Pie Fun Yui Hatano Blu Ray',['Yui Hatano']),{title:'Kirari 94 Cream Pie Fun',performers:['Yui Hatano']});
   assert.equal(cleanTitle('Sky Angel Vol.93 Yui Hatano',['Yui Hatano']).title,'Sky Angel Vol.93');
 });
+test('uncensored cast only from a matching title', async () => {
+  const scenes=async()=>[{title:'Welcome To The Creampie Cum Toilet: Mio Futaba',site:{name:'1Pondo'},performers:[{name:'Mio Futaba'}]},
+    {title:'Some Other Scene',site:{name:'1Pondo'},performers:[{name:'X Y'}]}];
+  const r=await findJavScene('1Pondo.2025.12.27.122725_001.Welcome.to.the.Creampie.Cum.Toilet.Mio.Futaba.1080p.mp4',null,scenes);
+  assert.equal(r.scene.title,'Welcome to the Creampie Cum Toilet');assert.deepEqual(r.scene.performers,['Mio Futaba']);
+  const h=await findJavScene('HEYZO.2015.11.18.HEYZO-1048.After.6.Beautiful.Office.Worker.Gets.Naughty.1080p.mp4',null,async()=>[{title:'Sex Heaven - Risa Shimizu',site:{name:'HEYZO'},performers:[{name:'Risa Shimizu'}]}]);
+  assert.deepEqual(h.scene.performers,[]);
+});

@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=3';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=4';
 import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -166,7 +166,7 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
   // Japanese files: only current JAV results count (older ones, or Western /scenes matches on the same date, are redone).
-  if(javOf(file.name)?v.result.scene?.site!=='jav'||v.result.scene.ver!==3:v.result.scene?.site==='jav')return null;
+  if(javOf(file.name)?v.result.scene?.site!=='jav'||v.result.scene.ver!==4:v.result.scene?.site==='jav')return null;
   // "unsupported" saved before this browser had a ThePornDB key (or while it failed) is looked up again.
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
@@ -182,7 +182,7 @@ function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.
 async function matchOne(item){
   const file=item.driveItem,choice=null;
   let result=cachedMatch(file);
-  if(!result&&javOf(file.name)){result=await findJavScene(file.name,javSearch);store.set(matchKey(file),{t:Date.now(),result});}
+  if(!result&&javOf(file.name)){result=await findJavScene(file.name,javSearch,tpdbKey()?params=>tpdb.search(params):null);store.set(matchKey(file),{t:Date.now(),result});}
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
     // Also ask ThePornDB when the official catalog has no match (older scenes, or a label word such as "Blacked" inside another studio's title).
