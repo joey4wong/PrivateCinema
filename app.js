@@ -2,7 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=1';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=2';
 import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -163,6 +163,7 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 function cachedMatch(file){const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
+  if(v.result.scene?.site==='jav'&&v.result.scene.ver!==2)return null; // older JAV results: titles not cleaned yet
   // "unsupported" saved before this browser had a ThePornDB key (or while it failed) is looked up again.
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.

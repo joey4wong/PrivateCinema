@@ -27,3 +27,10 @@ test('uncensored cover from code; censored jacket from ThePornDB', async () => {
   assert.equal(r.status,'matched');assert.equal(r.scene.poster,'https://img/j.webp');assert.equal(r.scene.jacket,true);
   assert.equal(r.scene.title,'Catwalk Poison 138');assert.deepEqual(r.scene.performers,['Yui Hatano']);
 });
+import {cleanTitle} from '../jav.mjs';
+test('title cleanup', () => {
+  assert.deepEqual(cleanTitle('Mkbd-S94 - Kirari 94 Cream Pie Fun : Yui Hatano (Blu-Ray)',[],'MKBD-S94'),{title:'Kirari 94 Cream Pie Fun',performers:['Yui Hatano']});
+  assert.deepEqual(cleanTitle('S2Mbd-028 - Encore Vol.28 : Hatano Yui (Blu-Ray Disc)',['Yui Hatano'],'S2MBD-028'),{title:'Encore Vol.28',performers:['Yui Hatano']});
+  assert.deepEqual(cleanTitle('Kirari 94 Cream Pie Fun Yui Hatano Blu Ray',['Yui Hatano']),{title:'Kirari 94 Cream Pie Fun',performers:['Yui Hatano']});
+  assert.equal(cleanTitle('Sky Angel Vol.93 Yui Hatano',['Yui Hatano']).title,'Sky Angel Vol.93');
+});

@@ -40,6 +40,18 @@ export function parseNamed(filename,code){
 }
 // Keep a title only if it is English; Japanese characters are never shown.
 const englishTitle=t=>{t=String(t||'').replace(/\s+/g,' ').trim();return /[^\x00-\x7F]/.test(t)?'':t;};
+const low=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+/** "Kirari 94 Cream Pie Fun : Yui Hatano (Blu-Ray)" -> {title:'Kirari 94 Cream Pie Fun', performers:['Yui Hatano']} */
+export function cleanTitle(title,performers=[],code=''){
+  let t=englishTitle(title),who=[...performers];
+  if(code)t=t.replace(new RegExp(`^${code.replace(/[-_]/g,'[-_ .]?')}\\s*[-:]?\\s*`,'i'),'');
+  for(let i=0;i<3;i++)t=t.replace(/\s*[\(\[]?\s*blu[\s.-]*ray(\s+disc)?\s*[\)\]]?\s*$/i,'').replace(/\s*[\(\[]?\s*(dvd|4k|uhd|hd)\s*[\)\]]?\s*$/i,'').trim();
+  const tail=t.match(/\s+:\s+([^:]+)$/);
+  if(tail){if(!who.length&&/^[A-Za-z .'-]+$/.test(tail[1])&&tail[1].split(/\s+/).length<=3)who=[tail[1].trim()];t=t.slice(0,tail.index).trim();}
+  // Drop a performer's name (either name order) from the end: "Kirari 94 Cream Pie Fun Yui Hatano".
+  for(const p of who){const w=low(p).split(' ');for(const v of [w,[...w].reverse()]){const k=' '+v.join(' ');if((' '+low(t)).endsWith(k)){t=t.split(/\s+/).slice(0,-v.length).join(' ');}}}
+  return {title:t.replace(/[\s:,-]+$/,'').trim(),performers:who};
+}
 
 function uncensoredCovers(j){
   const id=encodeURIComponent(j.id);
@@ -53,7 +65,7 @@ function uncensoredCovers(j){
   }
 }
 
-const scene=(j,o)=>({site:'jav',slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
+const scene=(j,o)=>({site:'jav',ver:2,slug:j.code.toLowerCase(),code:j.code,label:o.label||'',title:o.title||j.code,date:o.date||'',
   performers:o.performers||[],runLength:'',poster:o.covers?.[0]||'',posterAlt:(o.covers||[]).slice(1),thumb:o.covers?.[0]||'',url:'',jacket:!!o.jacket});
 
 /** Returns {status:'matched'|'none'|'unsupported', scene?}. tpdbSearch(params) -> ThePornDB /jav results. */
@@ -65,12 +77,13 @@ export async function findJavScene(filename,tpdbSearch){
     // Several releases share a code: the date in an already-renamed file picks one.
     const pick=hits.length>1&&named?hits.filter(n=>String(n.date).slice(0,10)===named.date):hits;
     if(pick.length===1){const n=pick[0],bg=n.background||{};
-      const title=englishTitle(String(n.title||'').replace(new RegExp(`^${j.code}\\s*[-:]?\\s*`,'i'),''));
-      return {status:'matched',scene:scene(j,{label:n.site?.name||named?.label,title:title||named?.title,date:String(n.date).slice(0,10),
-        performers:(n.performers||[]).map(p=>p.name).filter(Boolean),covers:[n.image,bg.full,bg.large,n.poster].filter(Boolean),jacket:true})};}
+      const c=cleanTitle(n.title,(n.performers||[]).map(p=>p.name).filter(Boolean),j.code);
+      const fb=named?cleanTitle(named.title,c.performers):{title:''};
+      return {status:'matched',scene:scene(j,{label:n.site?.name||named?.label,title:c.title||fb.title,date:String(n.date).slice(0,10),
+        performers:c.performers,covers:[n.image,bg.full,bg.large,n.poster].filter(Boolean),jacket:true})};}
     if(!named)return {status:pick.length?'ambiguous':'none',candidates:[]};
   }
   if(j.kind==='uncensored'||named)
-    return {status:'matched',scene:scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?.title,date:named?.date||j.date||'',covers:uncensoredCovers(j)})};
+    return {status:'matched',scene:scene(j,{label:named?.label||LABELS[j.studio]||'',title:named?cleanTitle(named.title).title:'',date:named?.date||j.date||'',covers:uncensoredCovers(j)})};
   return {status:'none'};
 }
