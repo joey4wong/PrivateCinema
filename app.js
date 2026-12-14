@@ -169,7 +169,9 @@ const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
 let coverFiles={};
 function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;
-  const own=m.coverFile&&coverFiles[m.coverFile],covers=[own,...(m.covers||[])].filter(Boolean); // JavBus cover kept in OneDrive first
+  // Censored: AV Entertainment's large jacket (1280px) first, the JavBus copy in OneDrive (750px) as backup.
+  // Uncensored: the OneDrive copy first (studio images often block hotlinking).
+  const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c]).filter(Boolean);
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
