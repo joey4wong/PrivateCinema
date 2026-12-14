@@ -2,6 +2,7 @@ import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
 import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=19';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=1';
 import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile} from './msauth.mjs?v=23';
 const $ = id => document.getElementById(id);
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
@@ -10,6 +11,11 @@ const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
 const tpdb=makeTpdbClient(tpdbKey);
+// Japanese files: a code right after the date of a renamed file, or a raw name no Western parser claims.
+const javOf=name=>{const j=detectJav(name);if(!j)return null;return parseNamed(name,j.code)||(!parseFilename(name).site&&!parseGeneric(name).label)?j:null;};
+async function javSearch(params){const key=tpdbKey();if(!key)return [];
+  const r=await fetch('https://api.theporndb.net/jav?'+new URLSearchParams({...params,per_page:'10'}),{credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+key,Accept:'application/json'}});
+  if(!r.ok)throw new Error(`ThePornDB HTTP ${r.status}`);const j=await r.json();return Array.isArray(j.data)?j.data:[];}
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
 const allowedUrl=value=>{if(typeof value!=='string'||!value)return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
@@ -47,7 +53,7 @@ function render(){
       img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
       poster.replaceChildren(img);observer.observe(img);
     }else if(item.poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
-      if(item.posterKind==='official')img.onload=()=>landscapePoster(img,item);
+      if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
       img.onerror=()=>{if(item.posterKind==='official'){img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next){img.src=next;return;}}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
@@ -172,6 +178,7 @@ function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.
 async function matchOne(item){
   const file=item.driveItem,choice=null;
   let result=cachedMatch(file);
+  if(!result&&javOf(file.name)){result=await findJavScene(file.name,javSearch);store.set(matchKey(file),{t:Date.now(),result});}
   if(!result){
     result=await findScene(file.name,catalog,{durationSec:durationSeconds(file)});
     // Also ask ThePornDB when the official catalog has no match (older scenes, or a label word such as "Blacked" inside another studio's title).
@@ -187,7 +194,7 @@ async function matchOne(item){
   if(result.status==='matched')applyScene(item,result.scene);
 }
 async function enrich(){
-  const todo=entries.filter(e=>!e.cached&&(parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
+  const todo=entries.filter(e=>!e.cached&&(javOf(e.driveItem.name)||parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
     matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');render();};
   update();const queue=[...todo];
