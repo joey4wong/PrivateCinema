@@ -311,9 +311,10 @@ let filter=null,sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.incl
 const randRank=new Map();
 function metaOf(item){const s=item.scene,f=item.driveItem,name=f?.name||'';
   const date=s?.date||(name?(parseFilename(name).date||parseGeneric(name).date):'')||'';
-  return {performers:s?.performers||[],label:s?.label||'',date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
+  const code=s?.code||(name?javOf(name)?.code:'')||'';
+  return {performers:s?.performers||[],label:s?.label||'',code,date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
 function matchesQuery(item,q){if(!q)return true;const m=metaOf(item);
-  return [item.title,item.subtitle,m.label,...m.performers].filter(Boolean).join(' ').toLocaleLowerCase().includes(q);}
+  return [item.title,item.subtitle,m.label,m.code,...m.performers].filter(Boolean).join(' ').toLocaleLowerCase().includes(q);}
 function matchesFilter(item){if(!filter)return true;const m=metaOf(item),v=norm(filter.value);
   return filter.type==='label'?norm(m.label)===v:m.performers.some(p=>norm(p)===v);}
 function sortItems(list){const {key,dir}=sortState,index=new Map(entries.map((x,i)=>[x,i]));
@@ -324,7 +325,9 @@ function metaLine(item){const m=metaOf(item),line=document.createElement('div');
   const link=(type,value)=>{const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='meta-link'+(filter&&filter.type===type&&norm(filter.value)===norm(value)?' on':'');
     b.textContent=value;b.title=value;b.addEventListener('click',e=>{e.stopPropagation();setFilter(filter&&filter.type===type&&norm(filter.value)===norm(value)?null:{type,value});});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click();}});return b;};
   const parts=[...m.performers.slice(0,2).map(p=>link('performer',p))];if(m.label)parts.push(link('label',m.label));
-  const tail=[];if(m.date){const d=document.createElement('span');d.className='meta-date';d.textContent=m.date;tail.push(d);}
+  // Japanese videos: the code (番号) leads the second line, e.g. MKBD-S94 · 2015-03-13 · 5.16 GB.
+  const tail=[];if(m.code){const c=document.createElement('span');c.className='meta-code';c.textContent=m.code;tail.push(c);}
+  if(m.date){const d=document.createElement('span');d.className='meta-date';d.textContent=m.date;tail.push(d);}
   if(m.size){const z=document.createElement('span');z.className='meta-size';z.textContent=fmtSize(m.size);z.title=m.size.toLocaleString('en-US')+' bytes';tail.push(z);}
   const sep=()=>{const s=document.createElement('span');s.className='sep';s.textContent='·';return s;};
   // Two lines: performers · label on top, date · size below (each ellipsizes on its own).
