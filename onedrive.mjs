@@ -16,8 +16,11 @@ async function get(url,retry=true){const r=await fetch(url,{headers:{Authorizati
   if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
 // Video files shown on the wall. AVI (MPEG-4 Part 2 / Xvid) plays through movi-player's software decoder.
 export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
-// Files the browser's own <video> cannot open; they use movi-player instead.
-export const needsMovi=name=>/\.avi$/i.test(String(name||''));
+// Files the browser's own <video> cannot open reliably; they use movi-player instead.
+// MKV: MPEG-2/AC-3 DVD rips and some H.264 tracks fail natively (checked 2026-12-14); HEVC MKV also plays fine in movi-player.
+export const needsMovi=name=>/\.(avi|mkv)$/i.test(String(name||''));
+// AVI (MPEG-4 Part 2) has no hardware decoder in the browser, so it starts in software mode right away.
+export const startsInSoftware=name=>/\.avi$/i.test(String(name||''));
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
   // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.

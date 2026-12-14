@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi} from './onedrive.mjs?v=23';
+import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi,startsInSoftware} from './onedrive.mjs?v=24';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
@@ -128,20 +128,25 @@ async function play(item){
   message('Loading player…');
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
-  // AVI (MPEG-4 Part 2): the browser cannot open it, so movi-player decodes it in software (FFmpeg WASM).
+  // AVI and MKV: the browser cannot open many of these (MPEG-4 Part 2, MPEG-2, AC-3), so movi-player plays them.
   // It gets the OneDrive URL directly; movi-player brings its own controls, volume, PiP and shortcuts.
+  // Hardware decoding first (HEVC/H.264); if that fails or no frame arrives, switch to software decoding (FFmpeg WASM).
   if(file&&needsMovi(file.name)){
     try{
       await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),20000))]);
       await customElements.whenDefined('movi-player');if(version!==loadVersion)return;
-      const el=document.createElement('movi-player');el.setAttribute('controls','');el.setAttribute('sw','');el.setAttribute('playsinline','');
+      const el=document.createElement('movi-player');el.setAttribute('controls','');el.setAttribute('playsinline','');
+      let software=startsInSoftware(file.name);if(software)el.setAttribute('sw','');
       const saved=store.get(VOL_KEY);if(saved&&Number.isFinite(saved.v)){el.volume=Math.min(1,Math.max(0,saved.v));el.muted=!!saved.m;}
       el.addEventListener('volumechange',()=>store.set(VOL_KEY,{v:el.volume,m:el.muted}));
-      // Start once the first frames are ready; play() right after src is set is ignored in software mode.
-      el.addEventListener('canplay',()=>{if(version===loadVersion&&el.paused)el.play().catch(()=>{});},{once:true});
-      el.addEventListener('error',()=>{if(version===loadVersion)message('Could not play this video. Its format or OneDrive link may be unavailable.');},{once:true});
+      const live=()=>version===loadVersion&&player===el;
+      // play() right after src is set is ignored in software mode, so keep nudging until it runs.
+      const start=(tries=15)=>{if(!live()||!el.paused||tries<=0)return;el.play().catch(()=>{});setTimeout(()=>start(tries-1),1000);};
+      const toSoftware=()=>{if(software||!live())return;software=true;try{el.enableSoftwareDecoding();}catch{}start();};
+      el.addEventListener('error',()=>{if(!live())return;if(!software)toSoftware();else message('Could not play this video. Its format or OneDrive link may be unavailable.');});
+      el.addEventListener('canplay',()=>{start();setTimeout(()=>{if(live()&&!software&&el.currentTime<0.1)toSoftware();},8000);},{once:true});
       pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
-    }catch{if(version===loadVersion)message('Could not load the AVI player. Check the connection and try again.');}
+    }catch{if(version===loadVersion)message('Could not load the player. Check the connection and try again.');}
     return;
   }
   if(file){
