@@ -1,7 +1,7 @@
 // Anonymous read-only access to one shared OneDrive folder. No account credentials or file mutations.
 const API='https://my.microsoftpersonalcontent.com/_api/v2.0';
 const APP='5cbed6ac-a083-4e14-b191-b4ba07653de2';
-const FIELDS='id,name,size,createdDateTime,file,folder,parentReference,@content.downloadUrl';
+const FIELDS='id,name,size,eTag,createdDateTime,file,folder,parentReference,@content.downloadUrl';
 let cachedToken=null,expires=0,inflight=null;
 function shareId(link){const b=new TextEncoder().encode(link.trim());let s='';for(const n of b)s+=String.fromCharCode(n);return 'u!'+btoa(s).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');}
 async function token(force=false){
@@ -33,7 +33,7 @@ export async function listShare(link){
   // Subfolders are listed in parallel; results keep folder order.
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
   // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
-  let metaUrl='';const coverUrls={},artUrls={},artFull={};
+  let metaUrl='';const coverUrls={},artUrls={},artFull={},artIds={};
   async function walk(data,depth,covers=false){const out=[];
     while(data){const parts=[];
       for(const item of data.value||[]){
@@ -42,7 +42,7 @@ export async function listShare(link){
         // Cards use OneDrive's thumbnail CDN (same host as video thumbnails). Loading 60+ originals at once
         // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only a fallback.
         if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=item.name.replace(/-fanart\.jpe?g$/i,'').toLowerCase();
-          artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';continue;}
+          artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';artIds[k]=imageKey(item);continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(item.file&&isVideoName(item.name))parts.push([item]);
         else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
@@ -52,8 +52,10 @@ export async function listShare(link){
     }
     return out;
   }
-  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;return list;
+  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;return list;
 }
+// Stable identity of an image file for the browser cover cache: changes when the file is replaced.
+export const imageKey=item=>item?.id?`${item.id}|${item.eTag||item.size||''}`:'';
 export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
 export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.video.duration)/1000:0;
 export const downloadUrl=item=>item['@content.downloadUrl']||'';

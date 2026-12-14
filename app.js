@@ -1,5 +1,6 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=25';
+import {listShare,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=26';
+import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
@@ -42,6 +43,26 @@ function marquee(card,box,text){
   card.addEventListener('pointerleave',()=>box.classList.remove('roll'));
 }
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
+// Remote card image (scene poster from a studio/JAV site, or OneDrive's own video thumbnail) with fallbacks.
+function remoteImg(item,poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
+      if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
+      img.onerror=()=>{// OneDrive answers bursts with HTTP 429: wait and retry the same image twice before giving up on it.
+        if(/svc\.ms\/transform|microsoftpersonalcontent\.com/.test(img.src)&&(img.retries||0)<2){const u=img.src;img.retries=(img.retries||0)+1;setTimeout(()=>{if(img.isConnected)img.src=u;},2500*img.retries+Math.random()*1500);return;}
+        img.retries=0;if(item.posterKind==='official'){img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next){img.src=next;return;}}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
+// Card image stored in this browser (see covercache.mjs). The same-name -fanart.jpg wins; otherwise a card
+// still on OneDrive's video thumbnail caches that. Keys come from the saved listing, so even the first paint
+// (before OneDrive answers) shows the stored image, and later re-renders reuse it without a reload.
+function cardCover(item){const f=item.driveItem;if(!f)return null;
+  const art=artIds[artKey(f)];if(art)return {key:'art|'+art,remote:localArt(f)};
+  if(item.posterKind==='onedrive'&&f.eTag&&!item.scene)return {key:'thumb|'+imageKey(f),remote:fresh.has(f.id)?thumbnail(f):''};
+  return null;}
+function coverImg(item,src){const img=document.createElement('img');img.alt='';img.src=src;
+  if(item.posterKind==='official'&&item.scene?.jacket)img.className='jacket';return img;}
+function showCover(item,poster){const c=cardCover(item),now=coverNow(c.key);
+  if(now){const img=coverImg(item,now);img.onerror=()=>remoteImg(item,poster);poster.replaceChildren(img);return;}
+  coverUrl(c.key,c.remote).then(u=>{if(!poster.isConnected)return;
+    if(u){const img=coverImg(item,u);img.onerror=()=>remoteImg(item,poster);poster.replaceChildren(img);}
+    else if(c.remote||item.posterKind!=='onedrive')remoteImg(item,poster);});}
 function render(){
   tidyJavNames();
   const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
@@ -54,11 +75,8 @@ function render(){
       img.dataset.poster=item.poster;img.dataset.type=item.posterType||'image/jpeg';
       img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
       poster.replaceChildren(img);observer.observe(img);
-    }else if(item.poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
-      if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
-      img.onerror=()=>{// OneDrive answers bursts with HTTP 429: wait and retry the same image twice before giving up on it.
-        if(/svc\.ms\/transform|microsoftpersonalcontent\.com/.test(img.src)&&(img.retries||0)<2){const u=img.src;img.retries=(img.retries||0)+1;setTimeout(()=>{if(img.isConnected)img.src=u;},2500*img.retries+Math.random()*1500);return;}
-        img.retries=0;if(item.posterKind==='official'){img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next){img.src=next;return;}}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
+    }else if(cardCover(item)){showCover(item,poster);
+    }else if(item.poster){remoteImg(item,poster);}
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
@@ -203,7 +221,7 @@ const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
-let coverFiles={},artFiles={},artFull={};
+let coverFiles={},artFiles={},artFull={},artIds={},fresh=new Set();
 const artKey=file=>String(file?.name||'').replace(/\.[^.]+$/,'').toLowerCase();
 const localArt=file=>artFiles[artKey(file)]||'';
 const localArtFull=file=>{const f=artFull[artKey(file)]||'';return f&&f!==localArt(file)?f:'';};
@@ -338,14 +356,15 @@ async function openLibrary({password,keys}){
   });$('unlock').hidden=true;inApp(true);render();};
   // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
   const saved=store.get(LIST);
-  if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
+  if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;artIds=saved.artIds||{};build();}
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
-  try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};artFiles=driveItems.artUrls||{};artFull=driveItems.artFull||{};await loadJavMeta(driveItems.metaUrl);}
+  try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};artFiles=driveItems.artUrls||{};artFull=driveItems.artFull||{};artIds=driveItems.artIds||{};fresh=new Set(driveItems.map(x=>x.id));await loadJavMeta(driveItems.metaUrl);}
   catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{listing=null;}lastLoad=Date.now();
-  store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
+  store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest),artIds});
   build();
+  pruneCovers(new Set([...Object.values(artIds).map(k=>'art|'+k),...driveItems.map(f=>'thumb|'+imageKey(f))]));
   if(afterOpen){const f=afterOpen;afterOpen=null;f();}
   syncFavs();
   if(!metadataConnected)enrich();
@@ -469,11 +488,11 @@ async function removeVideo(item,wrap){
       if(still){putBack();signOut({forgetAccount:true});toast('Not deleted: this Microsoft account cannot see the file.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item),{interactive:true})});return;}}
     // Its info, cover and fanart go too (to the recycle bin, same as the video).
     let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch{}
-    const art=artFiles[stem],artF=artFull[stem];delete artFiles[stem];delete artFull[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
+    const art=artFiles[stem],artF=artFull[stem],artI=artIds[stem];delete artFiles[stem];delete artFull[stem];delete artIds[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
     Object.keys(localStorage).filter(k=>k.startsWith(CACHE+file.id+':')).forEach(k=>localStorage.removeItem(k));
     const n=extras?.files?.length||0;
     toast(`Deleted “${item.title}”${n?` and ${n} related file${n>1?'s':''}`:''}`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);await restoreCompanions(driveId,extras);
-      if(art)artFiles[stem]=art;if(artF)artFull[stem]=artF;if(metaEntry)jm()[file.id]=metaEntry;putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
+      if(art)artFiles[stem]=art;if(artF)artFull[stem]=artF;if(artI)artIds[stem]=artI;if(metaEntry)jm()[file.id]=metaEntry;putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
   catch(e){putBack();
     if(e?.status===401){toast('Microsoft needs you to sign in again.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item))});return;}
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
