@@ -43,6 +43,7 @@ function marquee(card,box,text){
 }
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
 function render(){
+  tidyJavNames();
   const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
   for(const url of posterUrls)URL.revokeObjectURL(url);posterUrls=[];grid.replaceChildren();
   for(const item of shown){
@@ -218,7 +219,7 @@ async function enrich(){
   update();const queue=[...todo];
   await Promise.all(Array.from({length:6},async()=>{for(let item;(item=queue.shift());){
     try{await matchOne(item);}catch{failed++;}done++;update();}}));
-  tidyJavNames();render();
+  render();
 }
 function openPicker(item){
   const list=$('pickerList');list.replaceChildren();$('pickerTitle').textContent=item.fallback.title;
