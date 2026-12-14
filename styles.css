@@ -103,10 +103,10 @@ body:has(#unlock:not([hidden])) .topbar{display:none}
 .filter-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-chip i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(183,183,183,0.18);color:#ececec}
 .filter-chip:hover i{background:rgba(183,183,183,0.35)}
 /* card meta under the title: hidden until hover on pointer devices */
-.card-meta{max-width:100%;min-height:18px;margin:5px 2px 0;font-size:12px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card-meta{display:flex;min-width:0}.card-meta .meta-head{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.card-meta .meta-tail{flex:none}
+.card-meta{max-width:100%;min-height:36px;margin:5px 2px 0;font-size:12px;line-height:18px;color:var(--muted)}
+.card-meta .meta-head,.card-meta .meta-tail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-meta .sep{margin:0 6px;color:var(--dim)}
-.meta-link{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}.meta-link:hover,.meta-link:focus-visible,.meta-link.on{color:var(--pink);outline:none}
+.meta-link{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}.meta-link:hover,.meta-link:focus-visible,.meta-link.on{color:var(--pink);outline:none}
 @media(hover:hover){.card-meta{opacity:0;transform:translateY(-3px);transition:opacity .2s,transform .2s}.card-wrap:hover .card-meta,.card-wrap:focus-within .card-meta{opacity:1;transform:none}}
 /* player */
 .head-actions{display:flex;gap:8px;flex:none}#pip{display:grid;place-items:center}
