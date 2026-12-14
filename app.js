@@ -165,9 +165,9 @@ const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
-const JAV_META='pc:jav:meta:v1';let javMeta=store.get(JAV_META)||{};
+const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
-function metaScene(file){const m=javMeta[file?.id];if(!m?.code)return null;const covers=(m.covers||[]).filter(Boolean);
+function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;const covers=(m.covers||[]).filter(Boolean);
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
