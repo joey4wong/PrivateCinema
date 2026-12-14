@@ -16,3 +16,12 @@ test('range adapter assembles blocks and refreshes an expired URL',async()=>{
     source.close();
   }finally{globalThis.fetch=original;}
 });
+test('AVI files are listed and routed to movi-player; MP4 stays native',async()=>{
+  const {isVideoName,needsMovi}=await import('../onedrive.mjs');
+  assert.equal(isVideoName('1Pondo.2012.11.28.Title.720p.avi'),true);
+  assert.equal(isVideoName('Label.2020.01.01.Title.MP4'),true);
+  assert.equal(isVideoName('Title-fanart.jpg'),false);
+  assert.equal(isVideoName('Title.wmv'),false);
+  assert.equal(needsMovi('Title.AVI'),true);
+  assert.equal(needsMovi('Title.mp4'),false);
+});

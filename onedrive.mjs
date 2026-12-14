@@ -14,6 +14,10 @@ async function token(force=false){
 }
 async function get(url,retry=true){const r=await fetch(url,{headers:{Authorization:'Badger '+await token(),Prefer:'autoredeem'}});
   if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
+// Video files shown on the wall. AVI (MPEG-4 Part 2 / Xvid) plays through movi-player's software decoder.
+export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
+// Files the browser's own <video> cannot open; they use movi-player instead.
+export const needsMovi=name=>/\.avi$/i.test(String(name||''));
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
   // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.
@@ -34,7 +38,7 @@ export async function listShare(link){
         // Name-fanart.jpg next to a video (Infuse artwork written by Vixen AutoNamer): the card image for Name.mp4.
         if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){artUrls[item.name.replace(/-fanart\.jpe?g$/i,'').toLowerCase()]=item['@content.downloadUrl']||'';continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
-        if(item.file&&/\.(mp4|m4v|mkv|mov|webm)$/i.test(item.name||''))parts.push([item]);
+        if(item.file&&isVideoName(item.name))parts.push([item]);
         else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
       }
       for(const part of await Promise.all(parts))out.push(...part);
