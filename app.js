@@ -56,7 +56,9 @@ function render(){
       poster.replaceChildren(img);observer.observe(img);
     }else if(item.poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
       if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
-      img.onerror=()=>{if(item.posterKind==='official'){img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next){img.src=next;return;}}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
+      img.onerror=()=>{// OneDrive answers bursts with HTTP 429: wait and retry the same image twice before giving up on it.
+        if(/svc\.ms\/transform|microsoftpersonalcontent\.com/.test(img.src)&&(img.retries||0)<2){const u=img.src;img.retries=(img.retries||0)+1;setTimeout(()=>{if(img.isConnected)img.src=u;},2500*img.retries+Math.random()*1500);return;}
+        img.retries=0;if(item.posterKind==='official'){img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next){img.src=next;return;}}img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};poster.replaceChildren(img);}
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
     card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
