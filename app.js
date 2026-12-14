@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=21';
+import {listShare,thumbnail,downloadUrl,durationSeconds} from './onedrive.mjs?v=22';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
 import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
@@ -27,7 +27,7 @@ function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename))
   return matches.length===1?matches[0]:null;
 }
 // A poster that is not landscape (e.g. a square ThePornDB canvas with the still padded in white) is swapped for the next candidate.
-function posterCandidates(item){const p=item.poster||'',list=[...(item.scene?.posterAlt||[])];
+function posterCandidates(item){const p=item.poster||'',list=[...(item.altPosters||[]),...(item.scene?.posterAlt||[])];
   const m=/^(https:\/\/cdn\.theporndb\.net\/.+\/background)\/c\/(bg-.+)-large\.(jpe?g|png|webp)$/i.exec(p);if(m)list.push(`${m[1]}/${m[2]}.${m[3]}`);
   if(item.fallback?.poster)list.push(item.fallback.poster);return [...new Set(list.map(allowedUrl).filter(u=>u&&u!==allowedUrl(p)))];}
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
@@ -167,11 +167,12 @@ const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
-let coverFiles={};
+let coverFiles={},artFiles={};
+const localArt=file=>artFiles[String(file?.name||'').replace(/\.[^.]+$/,'').toLowerCase()]||'';
 function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;
   // Censored: AV Entertainment's large jacket (1280px) first, the JavBus copy in OneDrive (750px) as backup.
   // Uncensored: the OneDrive copy first (studio images often block hotlinking).
-  const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c]).filter(Boolean);
+  const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=[localArt(file),...(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c])].filter(Boolean); // same-name fanart in OneDrive first
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
@@ -184,7 +185,8 @@ function cachedMatch(file){const side=metaScene(file);if(side)return {status:'ma
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
   const ttl=v.result.status==='matched'?30*864e5:6e5;return Date.now()-v.t<ttl?v.result:null;}
-function applyScene(item,scene){item.scene=scene;item.title=scene.title;item.poster=scene.poster||item.fallback.poster;item.posterKind='official';
+function applyScene(item,scene){item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
+  item.altPosters=local&&scene.poster&&scene.poster!==local?[scene.poster]:[];item.poster=local||scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
 function resetScene(item){item.scene=null;item.title=item.fallback.title;item.subtitle=item.fallback.subtitle;item.poster=item.fallback.poster;item.posterKind='onedrive';}
 const store={get(k,s=localStorage){try{return JSON.parse(s.getItem(k));}catch{return null;}},set(k,v,s=localStorage){try{s.setItem(k,JSON.stringify(v));}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
@@ -301,7 +303,7 @@ async function openLibrary({password,keys}){
   if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;build();}
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
-  try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};await loadJavMeta(driveItems.metaUrl);}
+  try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};artFiles=driveItems.artUrls||{};await loadJavMeta(driveItems.metaUrl);}
   catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{listing=null;}lastLoad=Date.now();
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest)});
