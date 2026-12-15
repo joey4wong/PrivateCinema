@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=26';
+import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=27';
 import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
@@ -63,12 +63,17 @@ function showCover(item,poster){const c=cardCover(item),now=coverNow(c.key);
   coverUrl(c.key,c.remote).then(u=>{if(!poster.isConnected)return;
     if(u){const img=coverImg(item,u);img.onerror=()=>remoteImg(item,poster);poster.replaceChildren(img);}
     else if(c.remote||item.posterKind!=='onedrive')remoteImg(item,poster);});}
+// Matching finishes cards one by one; redraw the wall at most every 250 ms instead of once per card.
+let renderTimer=0;
+function scheduleRender(){if(renderTimer)return;renderTimer=setTimeout(()=>{renderTimer=0;if(menuEl){scheduleRender();return;}render();},250);}
 function render(){
+  clearTimeout(renderTimer);renderTimer=0;
+  const focusId=document.activeElement?.closest?.('#grid .card-wrap')?.dataset.id;
   tidyJavNames();
   const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
   for(const url of posterUrls)URL.revokeObjectURL(url);posterUrls=[];grid.replaceChildren();
   for(const item of shown){
-    const wrap=document.createElement('div');wrap.className='card-wrap';
+    const wrap=document.createElement('div');wrap.className='card-wrap';wrap.dataset.id=item.id;
     const card=document.createElement('button');card.className='card';card.type='button';card.setAttribute('aria-label',`Play ${item.title}`);
     const poster=document.createElement('div');poster.className='poster';poster.append(fallback());
     if(item.poster&&item.posterKind==='encrypted'&&coverKey){const img=document.createElement('img');img.alt='';img.loading='lazy';
@@ -88,6 +93,7 @@ function render(){
       wrap.addEventListener('touchend',e=>{cancel();if(wrap.dataset.longpress){delete wrap.dataset.longpress;e.preventDefault();}});wrap.addEventListener('touchcancel',cancel);}
     grid.append(wrap);
   }
+  if(focusId)[...grid.children].find(w=>w.dataset.id===focusId)?.querySelector('.card')?.focus({preventScroll:true});
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=favOnly&&!q&&!filter?'No favorites yet':q||filter?'No results':'No videos';
   empty.querySelector('p').textContent='';
 }
@@ -222,7 +228,9 @@ const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
 let coverFiles={},artFiles={},artFull={},artIds={},fresh=new Set();
-const artKey=file=>String(file?.name||'').replace(/\.[^.]+$/,'').toLowerCase();
+// Saved listings from before v63 keyed fanart by name only; re-key them to folder + name.
+const rekeyArt=(ids,items)=>{if(!ids||Object.keys(ids).every(k=>k.includes('/')))return ids||{};const out={};
+  for(const f of items){const old=String(f.name||'').replace(/\.[^.]+$/,'').toLowerCase();if(ids[old])out[artKey(f)]=ids[old];}return out;};
 const localArt=file=>artFiles[artKey(file)]||'';
 const localArtFull=file=>{const f=artFull[artKey(file)]||'';return f&&f!==localArt(file)?f:'';};
 function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;
@@ -246,7 +254,11 @@ function applyScene(item,scene){item.scene=scene;item.title=scene.title;const lo
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
 function resetScene(item){item.scene=null;item.title=item.fallback.title;item.subtitle=item.fallback.subtitle;item.poster=item.fallback.poster;item.posterKind='onedrive';}
 const store={get(k,s=localStorage){try{return JSON.parse(s.getItem(k));}catch{return null;}},set(k,v,s=localStorage){try{s.setItem(k,JSON.stringify(v));}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
-function mediaDuration(file){const url=downloadUrl(file);if(!url)return Promise.resolve(0);
+// Only for a tie the listing could not break. The share link's download.aspx is throttled per file (HTTP 429 for
+// about an hour after a whole-file request), which would also block playing that video, so probe only through the
+// signed-in owner's Graph URL; without it the tie stays for the "Choose cover" picker.
+async function mediaDuration(file){if(!signedIn())return 0;
+  const url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);if(!url)return 0;
   return new Promise(resolve=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;
     const done=d=>{clearTimeout(t);v.removeAttribute('src');v.load();resolve(d);};
     const t=setTimeout(()=>done(0),15000);v.onloadedmetadata=()=>done(Number.isFinite(v.duration)?v.duration:0);v.onerror=()=>done(0);v.src=url;});}
@@ -286,7 +298,7 @@ function tidyJavNames(){
 async function enrich(){
   const todo=entries.filter(e=>!e.cached&&(javOf(e.driveItem.name)||parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
   const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
-    matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');render();};
+    matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');scheduleRender();};
   update();const queue=[...todo];
   await Promise.all(Array.from({length:6},async()=>{for(let item;(item=queue.shift());){
     try{await matchOne(item);}catch{failed++;}done++;update();}}));
@@ -356,7 +368,7 @@ async function openLibrary({password,keys}){
   });$('unlock').hidden=true;inApp(true);render();};
   // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
   const saved=store.get(LIST);
-  if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;artIds=saved.artIds||{};build();}
+  if(saved?.link===shareLink&&Array.isArray(saved.items)&&saved.items.length&&!driveItems.length){driveItems=saved.items;artIds=rekeyArt(saved.artIds,saved.items);build();}
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
   try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};artFiles=driveItems.artUrls||{};artFull=driveItems.artFull||{};artIds=driveItems.artIds||{};fresh=new Set(driveItems.map(x=>x.id));await loadJavMeta(driveItems.metaUrl);}
@@ -475,7 +487,7 @@ async function removeVideo(item,wrap){
   const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
   if(needsSignIn()){signInThen(()=>removeVideo(item,wrap));return;}
   deleted.add(file.id);if(current===item)close();
-  const stem=String(file.name||'').replace(/\.[^.]+$/,'').toLowerCase();
+  const stem=artKey(file);
   const finish=()=>{entries=entries.filter(x=>x!==item);driveItems=driveItems.filter(x=>x.id!==file.id);
     const saved=store.get(LIST);if(saved?.items)store.set(LIST,{...saved,items:saved.items.filter(x=>x.id!==file.id)});render();};
   if(wrap){wrap.classList.add('removing');setTimeout(finish,260);}else finish();

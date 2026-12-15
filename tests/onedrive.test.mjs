@@ -28,3 +28,10 @@ test('AVI files are listed and routed to movi-player; MP4 stays native',async()=
   assert.equal(startsInSoftware('Title.avi'),true);
   assert.equal(startsInSoftware('Title.mkv'),false);
 });
+test('fanart pairs with its own video only, per folder',async()=>{
+  const {artKey}=await import('../onedrive.mjs');
+  const a={name:'Scene.One.mp4',parentReference:{id:'folderA'}},b={name:'scene.one.mkv',parentReference:{id:'folderB'}};
+  const fanart={name:'Scene.One-fanart.jpg',parentReference:{id:'folderA'}};
+  assert.equal(artKey(fanart,'Scene.One'),artKey(a));
+  assert.notEqual(artKey(a),artKey(b));
+});

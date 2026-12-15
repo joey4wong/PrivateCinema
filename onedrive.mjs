@@ -41,7 +41,7 @@ export async function listShare(link){
         // Name-fanart.jpg next to a video (Infuse artwork written by Vixen AutoNamer): the card image for Name.mp4.
         // Cards use OneDrive's thumbnail CDN (same host as video thumbnails). Loading 60+ originals at once
         // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only a fallback.
-        if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=item.name.replace(/-fanart\.jpe?g$/i,'').toLowerCase();
+        if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=artKey(item,item.name.replace(/-fanart\.jpe?g$/i,''));
           artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';artIds[k]=imageKey(item);continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(item.file&&isVideoName(item.name))parts.push([item]);
@@ -54,6 +54,9 @@ export async function listShare(link){
   }
   const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;return list;
 }
+// Key that pairs a video with its Name-fanart.jpg: folder id + lower-case name stem, so two videos with the same
+// name in different subfolders never share a card image.
+export const artKey=(item,stem=String(item?.name||'').replace(/\.[^.]+$/,''))=>`${item?.parentReference?.id||''}/${String(stem).toLowerCase()}`;
 // Stable identity of an image file for the browser cover cache: changes when the file is replaced.
 export const imageKey=item=>item?.id?`${item.id}|${item.eTag||item.size||''}`:'';
 export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.[0]?.medium?.url||item.thumbnails?.[0]?.small?.url||'';
