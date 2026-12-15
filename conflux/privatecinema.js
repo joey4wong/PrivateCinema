@@ -1,0 +1,460 @@
+// PrivateCinema for Conflux (https://docs.conflux.one)
+// Reads one shared OneDrive folder (anonymous, read-only share link, entered in the package Settings) and shows it
+// with landscape artwork: Name-fanart.jpg next to each video, written by Vixen AutoNamer.
+// Titles, cast, label, date and description come from .conflux.json (AutoNamer), then .cinema-meta.json and the
+// video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs are fetched fresh for every play.
+// No account sign-in and no file changes: everything goes through the share link.
+
+var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
+var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
+var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
+var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
+var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
+var LIB_TTL = 1500;   // seconds. Artwork URLs from OneDrive last a few hours, file download URLs about one hour.
+var PAGE = 40;
+var SOURCE = "custom";
+
+// ---------- small helpers (JavaScriptCore has no btoa / TextEncoder) ----------
+function fail(code, message, retryable) {
+  var info = { code: code, message: message, retryable: !!retryable };
+  if (typeof ExtensionError === "function") {
+    try { return new ExtensionError(info); } catch (e) {}
+    try { return ExtensionError(info); } catch (e2) {}
+  }
+  var err = new Error(message); err.code = code; err.retryable = !!retryable; return err;
+}
+function utf8(str) {
+  var out = [];
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) { c = 0x10000 + ((c - 0xd800) << 10) + (str.charCodeAt(++i) - 0xdc00); }
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+}
+function base64url(bytes) {
+  var abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", s = "";
+  for (var i = 0; i < bytes.length; i += 3) {
+    var n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+    s += abc[(n >> 18) & 63] + abc[(n >> 12) & 63];
+    if (i + 1 < bytes.length) s += abc[(n >> 6) & 63];
+    if (i + 2 < bytes.length) s += abc[n & 63];
+  }
+  return s;
+}
+function shareId(link) { return "u!" + base64url(utf8(String(link).trim())); }
+function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+function asJson(data) {
+  if (data == null) return null;
+  if (typeof data === "string") { try { return JSON.parse(data); } catch (e) { return null; } }
+  return data;
+}
+function asText(data) { return data == null ? "" : typeof data === "string" ? data : JSON.stringify(data); }
+function fold(s) {
+  s = String(s || "").toLowerCase();
+  if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return s.replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, " ").trim();
+}
+function xmlText(s) {
+  return String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, "&").trim();
+}
+function sizeText(bytes) {
+  if (!(bytes > 0)) return "";
+  return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(1) + " GB" : Math.round(bytes / 1048576) + " MB";
+}
+function shareLink(ctx) {
+  var link = ctx && ctx.settings && typeof ctx.settings.shareLink === "string" ? ctx.settings.shareLink.trim() : "";
+  if (!link) throw fail("invalid_params", "Add the OneDrive share link in this package's Settings.");
+  if (!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link)) throw fail("invalid_params", "The share link should start with https://1drv.ms/ or https://onedrive.live.com/.");
+  return link;
+}
+async function sget(ctx, key) { try { return await ctx.storage.get(key); } catch (e) { return null; } }
+async function sset(ctx, key, value, ttl) { try { await ctx.storage.set(key, value, ttl ? { ttlSeconds: ttl } : undefined); } catch (e) {} }
+
+// ---------- OneDrive share access ----------
+async function badger(ctx, force) {
+  if (!force) {
+    var saved = await sget(ctx, "badger");
+    if (saved && saved.token && saved.expires - Date.now() > 600000) return saved.token;
+  }
+  var opts = { headers: { "Content-Type": "application/json", Accept: "application/json" }, timeoutMs: 15000 };
+  var res = await ctx.http.post(BADGER, { appId: BADGER_APP }, opts);
+  var body = asJson(res && res.data);
+  if (!body || !body.token) { // runtime may expect a string body
+    res = await ctx.http.post(BADGER, JSON.stringify({ appId: BADGER_APP }), opts);
+    body = asJson(res && res.data);
+  }
+  if (!body || !body.token) throw fail("unavailable", "OneDrive did not hand out an access token (HTTP " + (res && res.status) + ").", true);
+  var expires = Date.parse(body.expiryTimeUtc) || Date.now() + 1800000;
+  await sset(ctx, "badger", { token: body.token, expires: expires }, Math.max(60, Math.floor((expires - Date.now()) / 1000)));
+  return body.token;
+}
+async function odGet(ctx, url, retried) {
+  var token = await badger(ctx, !!retried);
+  var res = await ctx.http.get(url, { headers: { Authorization: "Badger " + token, Prefer: "autoredeem", Accept: "application/json" }, timeoutMs: 20000 });
+  if (res.status === 401 && !retried) return odGet(ctx, url, true);
+  if (res.status === 404) return null;
+  if (res.status === 429) throw fail("rate_limited", "OneDrive is rate limiting this share link. Try again in a few minutes.", true);
+  if (res.status === 403) throw fail("invalid_params", "OneDrive refused the share link (HTTP 403). Check that the link still works.");
+  if (res.status < 200 || res.status >= 300) throw fail("unavailable", "OneDrive answered HTTP " + res.status + ".", true);
+  return asJson(res.data);
+}
+async function download(ctx, url, wantJson) {
+  if (!url) return null;
+  try {
+    var res = await ctx.http.get(url, { timeoutMs: 15000 });
+    if (res.status < 200 || res.status >= 300) return null;
+    return wantJson ? asJson(res.data) : asText(res.data);
+  } catch (e) { return null; }
+}
+function thumb(item) {
+  var t = item && item.thumbnails && item.thumbnails[0];
+  if (!t) return "";
+  var pick = t.c1920x1080 || t.large || t.medium;
+  return (pick && pick.url) || "";
+}
+
+// ---------- library ----------
+var QUALITY_RE = /(?:[ ._-](?:2160p|1080p|720p|480p|4k|uhd|hevc|x265|x264|h265|h264|web[- ]?dl|webrip|bluray|xxx))+$/i;
+function parseName(name) {
+  var stem = String(name).replace(/\.[^.]+$/, "");
+  var m = stem.match(/^([A-Za-z0-9]+)\.(\d{4})\.(\d{2})\.(\d{2})\.(.+)$/);
+  if (!m) return { title: stem.replace(QUALITY_RE, "").replace(/[._]+/g, " ").trim(), label: "", date: "" };
+  return { label: m[1], date: m[2] + "-" + m[3] + "-" + m[4], title: m[5].replace(QUALITY_RE, "").replace(/\./g, " ").trim() };
+}
+function quality(video, name) {
+  var h = video && video.height, w = video && video.width;
+  if (h >= 2000 || w >= 3800) return "4K";
+  if (h >= 1000 || w >= 1900) return "1080p";
+  if (h >= 700 || w >= 1260) return "720p";
+  if (h > 0) return h + "p";
+  var m = String(name).match(/(2160p|4k|1080p|720p)/i);
+  return m ? (/2160|4k/i.test(m[1]) ? "4K" : m[1]) : "";
+}
+
+async function listFolder(ctx, first) {
+  var files = [], folders = [], data = first, guard = 0;
+  while (data && guard++ < 20) {
+    var value = data.value || [];
+    for (var i = 0; i < value.length; i++) (value[i].folder ? folders : files).push(value[i]);
+    data = data["@odata.nextLink"] ? await odGet(ctx, data["@odata.nextLink"]) : null;
+  }
+  return { files: files, folders: folders };
+}
+var QUERY = "?$top=500&$select=" + FIELDS + "&$expand=thumbnails(select=c1920x1080)";
+
+async function scan(ctx, link) {
+  var root = await odGet(ctx, API + "/shares/" + shareId(link) + "/driveitem/children" + QUERY);
+  if (!root) throw fail("invalid_params", "OneDrive could not find the shared folder. Check the share link in Settings.");
+  var all = [], level = [await listFolder(ctx, root)], depth = 0;
+  while (level.length && depth < 3) {
+    var next = [];
+    for (var i = 0; i < level.length; i++) {
+      all = all.concat(level[i].files);
+      for (var k = 0; k < level[i].folders.length; k++) {
+        var f = level[i].folders[k];
+        if (/^\./.test(f.name) || !f.parentReference || !f.parentReference.driveId) continue;
+        var d = await odGet(ctx, API + "/drives/" + encodeURIComponent(f.parentReference.driveId) + "/items/" + encodeURIComponent(f.id) + "/children" + QUERY);
+        if (d) next.push(await listFolder(ctx, d));
+      }
+    }
+    level = next; depth++;
+  }
+  return all;
+}
+
+async function buildLibrary(ctx, link) {
+  var files = await scan(ctx, link);
+  var byKey = {}, catalogUrl = "", metaUrl = "";
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i], dir = (f.parentReference && f.parentReference.id) || "";
+    byKey[dir + "/" + f.name.toLowerCase()] = f;
+    if (f.name === ".conflux.json") catalogUrl = f["@content.downloadUrl"];
+    if (f.name === ".cinema-meta.json") metaUrl = f["@content.downloadUrl"];
+  }
+  var catalog = (await download(ctx, catalogUrl, true)) || {};
+  var meta = (await download(ctx, metaUrl, true)) || {};
+  var cat = catalog.items || {}, side = meta.items || {};
+  var items = [];
+  for (var j = 0; j < files.length; j++) {
+    var v = files[j];
+    if (!VIDEO_RE.test(v.name) || !(v.size > 0)) continue;
+    var folder = (v.parentReference && v.parentReference.id) || "", stem = v.name.replace(/\.[^.]+$/, "").toLowerCase();
+    var fan = byKey[folder + "/" + stem + "-fanart.jpg"] || byKey[folder + "/" + stem + "-fanart.jpeg"];
+    var por = byKey[folder + "/" + stem + ".jpg"] || byKey[folder + "/" + stem + "-poster.jpg"];
+    var nfo = byKey[folder + "/" + stem + ".nfo"];
+    var c = cat[v.id] || {}, s = side[v.id] || {}, p = parseName(v.name);
+    var performers = (c.performers && c.performers.length ? c.performers : s.performers) || [];
+    items.push({
+      id: v.id,
+      driveId: (v.parentReference && v.parentReference.driveId) || "",
+      name: v.name,
+      title: c.title || s.title || p.title,
+      label: c.label || s.label || p.label,
+      date: c.date || s.date || p.date,
+      performers: performers.filter(function (x) { return x && !/\d{3,}/.test(x); }),
+      plot: c.plot || "",
+      code: c.code || s.code || "",
+      censored: c.code ? !!c.censored : s.code ? !!s.censored : null,
+      added: v.createdDateTime || "",
+      size: v.size,
+      seconds: v.video && v.video.duration > 0 ? Math.round(v.video.duration / 1000) : 0,
+      quality: quality(v.video, v.name),
+      codec: (v.video && v.video.fourCC) || "",
+      backdrop: thumb(fan) || thumb(v),
+      poster: thumb(por),
+      nfo: (nfo && nfo["@content.downloadUrl"]) || "",
+      full: !!(c.title || s.title),
+    });
+  }
+  return { at: Date.now(), items: items };
+}
+
+async function library(ctx) {
+  var link = shareLink(ctx), key = "lib:" + hash(link);
+  var saved = await sget(ctx, key);
+  if (saved && saved.items && Date.now() - saved.at < LIB_TTL * 1000) return saved.items;
+  var lib = await buildLibrary(ctx, link);
+  await sset(ctx, key, lib, LIB_TTL);
+  return lib.items;
+}
+async function findItem(ctx, ref) {
+  if (!ref || ref.source !== SOURCE || !ref.id) return null;
+  var items = await library(ctx);
+  for (var i = 0; i < items.length; i++) if (items[i].id === ref.id) return items[i];
+  return null;
+}
+
+// ---------- presentation ----------
+function usePortrait(ctx) { return !!(ctx && ctx.settings && ctx.settings.portraitPosters === true); }
+function images(ctx, it) {
+  var img = { backdrop: it.backdrop || undefined, cover: it.backdrop || undefined };
+  if (usePortrait(ctx) && it.poster) img.poster = it.poster;
+  return img;
+}
+function listItem(ctx, it) {
+  return {
+    ref: { source: SOURCE, id: it.id, mediaType: "movie" },
+    title: it.title,
+    subtitle: it.performers.slice(0, 3).join(", ") || it.label || undefined,
+    overview: it.plot || undefined,
+    releaseDate: it.date || undefined,
+    genre: it.label || undefined,
+    images: images(ctx, it),
+  };
+}
+function daySeed() { var d = new Date(); return d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + d.getUTCDate(); }
+function sortItems(items, mode) {
+  var a = items.slice();
+  if (mode === "release") a.sort(function (x, y) { return (y.date || "").localeCompare(x.date || "") || x.title.localeCompare(y.title); });
+  else if (mode === "title") a.sort(function (x, y) { return x.title.localeCompare(y.title); });
+  else if (mode === "random") { var seed = daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
+  else a.sort(function (x, y) { return (y.added || "").localeCompare(x.added || "") || (y.date || "").localeCompare(x.date || ""); });
+  return a;
+}
+function filterItems(items, filter) {
+  if (!filter) return items;
+  if (filter.indexOf("label:") === 0) { var l = fold(filter.slice(6)); return items.filter(function (it) { return fold(it.label) === l; }); }
+  if (filter.indexOf("cast:") === 0) { var c = fold(filter.slice(5)); return items.filter(function (it) { return it.performers.some(function (p) { return fold(p) === c; }); }); }
+  if (filter === "jav") return items.filter(function (it) { return !!it.code; });
+  if (filter === "western") return items.filter(function (it) { return !it.code; });
+  if (filter === "4k") return items.filter(function (it) { return it.quality === "4K"; });
+  return items;
+}
+function paramFilter(params) {
+  var label = params && typeof params.label === "string" ? params.label.trim() : "";
+  return label ? "label:" + label : "";
+}
+function pageNumber(page) {
+  if (page && typeof page === "object" && typeof page.page === "number") return page.page;
+  if (typeof page === "number") return page;
+  return 1;
+}
+function slice(items, page, size) {
+  var n = pageNumber(page), start = (n - 1) * size, part = items.slice(start, start + size);
+  return { part: part, more: start + size < items.length, n: n };
+}
+
+var SORT_PARAM = {
+  name: "sort", title: "Order", type: "select", default: "added",
+  options: [
+    { title: "Recently added", value: "added" },
+    { title: "Release date", value: "release" },
+    { title: "Shuffle (changes daily)", value: "random" },
+    { title: "Title", value: "title" },
+  ],
+};
+var LABEL_PARAM = { name: "label", title: "Only this label (optional, e.g. Blacked)", type: "text" };
+var ALL_REF = { source: SOURCE, id: "list:all" };
+var SAMPLE = {
+  items: [
+    { ref: { source: SOURCE, id: "sample-1", mediaType: "movie" }, title: "Sample Scene", subtitle: "Performer", releaseDate: "2024-01-01", genre: "Label" },
+    { ref: { source: SOURCE, id: "sample-2", mediaType: "movie" }, title: "Another Scene", subtitle: "Performer", releaseDate: "2023-06-15", genre: "Label" },
+    { ref: { source: SOURCE, id: "sample-3", mediaType: "movie" }, title: "Third Scene", subtitle: "Performer", releaseDate: "2022-03-09", genre: "Label" },
+  ],
+};
+
+async function widgetLoad(ctx, input, fallbackSort) {
+  var params = (input && input.params) || {};
+  var items = sortItems(filterItems(await library(ctx), paramFilter(params)), params.sort || fallbackSort);
+  var s = slice(items, input && input.page, input && input.page ? PAGE : 30);
+  var out = { items: s.part.map(function (it) { return listItem(ctx, it); }) };
+  if (s.more) out.next = { type: "page", page: s.n + 1 };
+  return out;
+}
+
+definePackage({
+  id: "io.github.joey4wong.privatecinema",
+  title: "PrivateCinema",
+  description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
+  author: "joey4wong",
+  icon: "film.stack",
+  version: "1.0.0",
+  engine: 1,
+  permissions: { network: ["https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
+  settings: [
+    { name: "shareLink", title: "OneDrive share link", description: "View-only link to the library folder (https://1drv.ms/...).", type: "text", required: true },
+    { name: "portraitPosters", title: "Use portrait posters where Conflux needs one", description: "Off: Conflux falls back to the landscape image.", type: "boolean", default: false },
+  ],
+  extensions: [
+    {
+      type: "widget", id: "rail", title: "PrivateCinema", template: "backdrop-rail", families: ["extraLarge"],
+      headerIntent: "list", ref: ALL_REF,
+      params: [SORT_PARAM, LABEL_PARAM],
+      cache: { ttlSeconds: 1500 },
+      placeholderData: SAMPLE,
+      resolveTitle: async function (ctx, input) {
+        var p = (input && input.params) || {};
+        var label = typeof p.label === "string" ? p.label.trim() : "";
+        var sortName = { added: "Recently Added", release: "Newest Releases", random: "Shuffle", title: "A to Z" }[p.sort || "added"] || "PrivateCinema";
+        return label ? label : sortName;
+      },
+      load: function (ctx, input) { return widgetLoad(ctx, input, "added"); },
+    },
+    {
+      type: "widget", id: "hero", title: "PrivateCinema Spotlight", template: "backdrop-hero", families: ["medium", "large"],
+      headerIntent: "list", ref: ALL_REF,
+      params: [Object.assign({}, SORT_PARAM, { default: "random" }), LABEL_PARAM],
+      cache: { ttlSeconds: 1500 },
+      placeholderData: SAMPLE,
+      load: function (ctx, input) { return widgetLoad(ctx, input, "random"); },
+    },
+    {
+      type: "list", id: "all", title: "PrivateCinema Library", style: "backdrop-grid",
+      accepts: { sources: [SOURCE] },
+      search: { id: "main" },
+      cache: { ttlSeconds: 1500 },
+      tabs: async function (ctx, input) {
+        var items = await library(ctx), counts = {}, names = {};
+        for (var i = 0; i < items.length; i++) {
+          var l = items[i].label; if (!l) continue;
+          var k = fold(l); counts[k] = (counts[k] || 0) + 1; names[k] = names[k] || l;
+        }
+        var labels = Object.keys(counts).filter(function (k) { return counts[k] >= 2; })
+          .sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
+        var tabs = [{ id: "all", title: "All" }, { id: "4k", title: "4K" }, { id: "western", title: "Western" }, { id: "jav", title: "Japanese" }]
+          .concat(labels.map(function (k) { return { id: "label:" + names[k], title: names[k] }; }));
+        var ref = input && input.ref && input.ref.id ? String(input.ref.id) : "";
+        var wanted = fold(ref.indexOf("list:label:") === 0 ? ref.slice(5) : paramFilter(input && input.params));
+        var pick = tabs.filter(function (t) { return wanted && fold(t.id) === wanted; })[0];
+        return { tabs: tabs, default: pick ? pick.id : "all" };
+      },
+      load: async function (ctx, input) {
+        var params = (input && input.params) || {};
+        var ref = input && input.ref && input.ref.id ? String(input.ref.id) : "";
+        var filter;
+        if (input && input.tab) filter = input.tab === "all" ? "" : input.tab;
+        else if (ref.indexOf("list:cast:") === 0 || ref.indexOf("list:label:") === 0) filter = ref.slice(5);
+        else filter = paramFilter(params);
+        var items = sortItems(filterItems(await library(ctx), filter), params.sort || "added");
+        var s = slice(items, input && input.page, PAGE);
+        var out = { items: s.part.map(function (it) { return listItem(ctx, it); }) };
+        if (s.more) out.next = { page: s.n + 1 };
+        return out;
+      },
+    },
+    {
+      type: "search", id: "main", title: "PrivateCinema",
+      cache: { ttlSeconds: 900 },
+      search: async function (ctx, input) {
+        var q = fold(input && input.query);
+        if (!q) return { items: [] };
+        var words = q.split(" ");
+        var hits = (await library(ctx)).map(function (it) {
+          var hay = fold([it.title, it.label, it.code, it.performers.join(" "), it.name].join(" "));
+          if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return null;
+          var score = fold(it.title) === q ? 0 : it.performers.some(function (p) { return fold(p) === q; }) || fold(it.label) === q ? 1 : 2;
+          return { it: it, score: score };
+        }).filter(Boolean);
+        hits.sort(function (a, b) { return a.score - b.score || (b.it.date || "").localeCompare(a.it.date || ""); });
+        var s = slice(hits, input && input.page, PAGE);
+        var out = { items: s.part.map(function (h) { return listItem(ctx, h.it); }) };
+        if (s.more) out.next = { type: "page", page: s.n + 1 };
+        return out;
+      },
+    },
+    {
+      type: "detail", id: "main", title: "PrivateCinema",
+      accepts: { sources: [SOURCE], mediaTypes: ["movie"] },
+      cache: { ttlSeconds: 600 },
+      load: async function (ctx, input) {
+        var it = await findItem(ctx, input && input.ref);
+        if (!it) return null;
+        var plot = it.plot, performers = it.performers.slice(), title = it.title, label = it.label, date = it.date;
+        if ((!plot || !performers.length) && it.nfo) {
+          var xml = await download(ctx, it.nfo, false);
+          if (xml) {
+            var tag = function (n) { var m = xml.match(new RegExp("<" + n + ">([\\s\\S]*?)</" + n + ">")); return m ? xmlText(m[1]) : ""; };
+            // AutoNamer puts "CODE · Censored" at the top of Japanese plots; the detail line already shows it.
+            plot = plot || tag("plot").replace(/^[^\n]*·\s*(Un)?[Cc]ensored\s*/, "").trim();
+            if (!it.full) { title = tag("title") || title; label = tag("studio") || label; date = tag("premiered") || date; }
+            if (!performers.length) {
+              var re = /<actor>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<\/actor>/g, m;
+              while ((m = re.exec(xml))) { var n = xmlText(m[1]); if (n && !/\d{3,}/.test(n)) performers.push(n); }
+            }
+          }
+        }
+        var facts = [it.code, it.censored === true ? "Censored" : it.censored === false ? "Uncensored" : "", it.quality, sizeText(it.size)].filter(Boolean);
+        var lib = await library(ctx), related = [], seen = {};
+        seen[it.id] = 1;
+        var castKeys = performers.map(fold);
+        var byCast = lib.filter(function (x) { return !seen[x.id] && x.performers.some(function (p) { return castKeys.indexOf(fold(p)) !== -1; }); });
+        var byLabel = lib.filter(function (x) { return !seen[x.id] && label && fold(x.label) === fold(label); });
+        sortItems(byCast, "release").concat(sortItems(byLabel, "random")).forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
+        var img = images(ctx, it);
+        if (usePortrait(ctx) && it.poster) img.detailPoster = it.poster;
+        return {
+          ref: { source: SOURCE, id: it.id, mediaType: "movie" },
+          title: title,
+          subtitle: performers.slice(0, 3).join(", ") || label || undefined,
+          description: facts.join(" · ") || undefined,
+          overview: plot || undefined,
+          releaseDate: date || undefined,
+          genre: label || undefined,
+          images: img,
+          genres: label ? [{ id: "label:" + label, title: label }] : undefined,
+          people: performers.map(function (p) { return { id: "cast:" + p, title: p, role: "Performer" }; }),
+          related: related,
+          runtimeSeconds: it.seconds || undefined,
+        };
+      },
+    },
+    {
+      type: "playback", id: "main", title: "PrivateCinema (OneDrive)",
+      accepts: { sources: [SOURCE], mediaTypes: ["movie"] },
+      sources: async function (ctx, input) {
+        var it = await findItem(ctx, input && input.ref);
+        if (!it || !it.driveId) return [];
+        var item = await odGet(ctx, API + "/drives/" + encodeURIComponent(it.driveId) + "/items/" + encodeURIComponent(it.id) + "?$select=id,name,size,video,@content.downloadUrl");
+        var url = item && item["@content.downloadUrl"];
+        if (!url) return [];
+        var desc = [quality(item.video, item.name), item.video && item.video.fourCC, sizeText(item.size), (item.name.match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toUpperCase()].filter(Boolean).join(" · ");
+        return [{ id: "onedrive", name: "OneDrive", url: url, description: desc || undefined }];
+      },
+    },
+  ],
+});
