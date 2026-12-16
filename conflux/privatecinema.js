@@ -8,6 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
+var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
 var LIB_TTL = 1500;   // seconds. Artwork URLs from OneDrive last a few hours, file download URLs about one hour.
@@ -81,7 +82,17 @@ async function badger(ctx, force) {
     var saved = await sget(ctx, "badger");
     if (saved && saved.token && saved.expires - Date.now() > 600000) return saved.token;
   }
-  // Conflux's ctx.http.post body encoding is not documented, so try the shapes OneDrive accepts in turn
+  // 1) Published token file (refreshed by a GitHub Action): Conflux's ctx.http.post does not send bodies.
+  try {
+    var pub = await ctx.http.get(TOKEN_FILE + "?h=" + Math.floor(Date.now() / 3600000), { timeoutMs: 15000, headers: { Accept: "application/json" } });
+    var pj = asJson(pub && pub.data), pexp = pj && Date.parse(pj.expiryTimeUtc);
+    if (pj && pj.token && pexp - Date.now() > 600000) {
+      await sset(ctx, "badger", { token: pj.token, expires: pexp }, Math.max(60, Math.floor((pexp - Date.now()) / 1000)));
+      return pj.token;
+    }
+    console.log("token file: HTTP " + (pub && pub.status) + (pj && pj.expiryTimeUtc ? " expired " + pj.expiryTimeUtc : ""));
+  } catch (e) { console.log("token file: " + (e && e.message)); }
+  // 2) Fallback: ask OneDrive directly. Conflux's ctx.http.post body encoding is not documented, so try the shapes OneDrive accepts in turn
   // (form string, JSON object, JSON string, options-style). The first one that returns a token wins and is remembered.
   var FORM = "application/x-www-form-urlencoded", JSONT = "application/json";
   var tries = [
@@ -331,9 +342,9 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.1",
+  version: "1.0.2",
   engine: 1,
-  permissions: { network: ["https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
+  permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
     { name: "shareLink", title: "OneDrive share link", description: "View-only link to the library folder (https://1drv.ms/...).", type: "text", required: true },
     { name: "portraitPosters", title: "Use portrait posters where Conflux needs one", description: "Off: Conflux falls back to the landscape image.", type: "boolean", default: false },

@@ -1,0 +1,23 @@
+name: Conflux token
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/conflux-token.mjs
+      - run: |
+          git diff --quiet conflux/token.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
+          git add conflux/token.json
+          git commit -m "Refresh Conflux token"
+          git push
