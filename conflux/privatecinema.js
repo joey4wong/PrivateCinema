@@ -8,7 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.7";
+var VERSION = "1.0.9";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -305,6 +305,8 @@ function sortItems(items, mode, seed) {
   var a = items.slice();
   if (mode === "release") a.sort(function (x, y) { return (y.date || "").localeCompare(x.date || "") || x.title.localeCompare(y.title); });
   else if (mode === "title") a.sort(function (x, y) { return x.title.localeCompare(y.title); });
+  else if (mode === "size") a.sort(function (x, y) { return (y.size || 0) - (x.size || 0) || x.title.localeCompare(y.title); });
+  else if (mode === "size-asc") a.sort(function (x, y) { return (x.size || 0) - (y.size || 0) || x.title.localeCompare(y.title); });
   else if (mode === "random") { seed = seed || daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
   else a.sort(function (x, y) { return (y.added || "").localeCompare(x.added || "") || (y.date || "").localeCompare(x.date || ""); });
   return a;
@@ -348,6 +350,8 @@ var SORT_PARAM = {
     { title: "Release date", value: "release" },
     { title: "Shuffle", value: "random" },
     { title: "Title", value: "title" },
+    { title: "Size (largest first)", value: "size" },
+    { title: "Size (smallest first)", value: "size-asc" },
   ],
 };
 var LABEL_PARAM = { name: "label", title: "Only this label (optional, e.g. Blacked)", type: "text" };
@@ -376,7 +380,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.8",
+  version: "1.0.9",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -392,7 +396,7 @@ definePackage({
       resolveTitle: async function (ctx, input) {
         var p = (input && input.params) || {};
         var label = typeof p.label === "string" ? p.label.trim() : "";
-        var sortName = { added: "Recently Added", release: "Newest Releases", random: "Shuffle", title: "A to Z" }[p.sort || "added"] || "PrivateCinema";
+        var sortName = { added: "Recently Added", release: "Newest Releases", random: "Shuffle", title: "A to Z", size: "Largest Files", "size-asc": "Smallest Files" }[p.sort || "added"] || "PrivateCinema";
         return label ? label : sortName;
       },
       load: function (ctx, input) { return widgetLoad(ctx, input, "added"); },
