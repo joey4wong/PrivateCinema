@@ -393,12 +393,12 @@ $('unlockForm').addEventListener('submit',async e=>{
 });
 let autoRefreshing=false;
 async function refreshVisibleLibrary(){
-  if(document.hidden||demo||!shareLink||autoRefreshing||listing||Date.now()-lastLoad<60000)return;
+  if(document.hidden||demo||!shareLink||autoRefreshing||listing||Date.now()-lastLoad<10*60*1000)return;
   autoRefreshing=true;lastLoad=Date.now();
   try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}finally{autoRefreshing=false;}
 }
 document.addEventListener('visibilitychange',refreshVisibleLibrary);
-setInterval(refreshVisibleLibrary,2*60*1000);
+setInterval(refreshVisibleLibrary,10*60*1000);
 // ---- Card meta (performers · label · date · size), click a name/label to filter, sort ----
 const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
 let filter=null,sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();
