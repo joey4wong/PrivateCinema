@@ -8,7 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.9";
+var VERSION = "1.0.10";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -295,7 +295,6 @@ function listItem(ctx, it, large) {
     subtitle: it.performers.slice(0, 3).join(", ") || it.label || undefined,
     overview: it.plot || undefined,
     releaseDate: it.date || undefined,
-    genre: it.label || undefined,
     images: images(ctx, it, large),
   };
 }
@@ -358,9 +357,9 @@ var LABEL_PARAM = { name: "label", title: "Only this label (optional, e.g. Black
 var ALL_REF = { source: SOURCE, id: "list:all" };
 var SAMPLE = {
   items: [
-    { ref: { source: SOURCE, id: "sample-1", mediaType: "movie" }, title: "Sample Scene", subtitle: "Performer", releaseDate: "2024-01-01", genre: "Label" },
-    { ref: { source: SOURCE, id: "sample-2", mediaType: "movie" }, title: "Another Scene", subtitle: "Performer", releaseDate: "2023-06-15", genre: "Label" },
-    { ref: { source: SOURCE, id: "sample-3", mediaType: "movie" }, title: "Third Scene", subtitle: "Performer", releaseDate: "2022-03-09", genre: "Label" },
+    { ref: { source: SOURCE, id: "sample-1", mediaType: "movie" }, title: "Sample Scene", subtitle: "Performer", releaseDate: "2024-01-01" },
+    { ref: { source: SOURCE, id: "sample-2", mediaType: "movie" }, title: "Another Scene", subtitle: "Performer", releaseDate: "2023-06-15" },
+    { ref: { source: SOURCE, id: "sample-3", mediaType: "movie" }, title: "Third Scene", subtitle: "Performer", releaseDate: "2022-03-09" },
   ],
 };
 
@@ -380,7 +379,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.9",
+  version: "1.0.10",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -485,9 +484,7 @@ definePackage({
           description: facts.join(" · ") || undefined,
           overview: plot || undefined,
           releaseDate: date || undefined,
-          genre: label || undefined,
           images: img,
-          genres: label ? [{ id: "label:" + label, title: label }] : undefined,
           people: performers.map(function (p) { return { id: "cast:" + p, title: p, role: "Performer" }; }),
           related: related,
           runtimeSeconds: it.seconds || undefined,

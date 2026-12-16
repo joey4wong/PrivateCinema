@@ -2,18 +2,18 @@
   "format": 1,
   "title": "PrivateCinema",
   "description": "PrivateCinema extension for Conflux",
-  "updated": "2026-12-16T12:00:00Z",
+  "updated": "2026-12-16T16:49:00Z",
   "packages": [
     {
       "id": "io.github.joey4wong.privatecinema",
       "title": "PrivateCinema",
       "description": "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
       "icon": "film.stack",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "engine": 1,
-      "changelog": "1.0.9: Order can sort by file size (largest or smallest first). Fix: reads the OneDrive access token from a published file (Conflux does not send POST bodies). First version: landscape rail and spotlight widgets, full-screen landscape grid with label tabs, search, details, OneDrive playback.",
+      "changelog": "1.0.10: Hide the studio label badge on movie cards and details; retain label search, filters and related titles. 1.0.9: Order can sort by file size (largest or smallest first).",
       "types": ["widget", "list", "search", "detail", "playback"],
-      "url": "https://joey4wong.github.io/PrivateCinema/conflux/privatecinema.js?v=1.0.9"
+      "url": "https://joey4wong.github.io/PrivateCinema/conflux/privatecinema.js?v=1.0.10"
     }
   ]
 }
