@@ -81,14 +81,32 @@ async function badger(ctx, force) {
     var saved = await sget(ctx, "badger");
     if (saved && saved.token && saved.expires - Date.now() > 600000) return saved.token;
   }
-  var opts = { headers: { "Content-Type": "application/json", Accept: "application/json" }, timeoutMs: 15000 };
-  var res = await ctx.http.post(BADGER, { appId: BADGER_APP }, opts);
-  var body = asJson(res && res.data);
-  if (!body || !body.token) { // runtime may expect a string body
-    res = await ctx.http.post(BADGER, JSON.stringify({ appId: BADGER_APP }), opts);
-    body = asJson(res && res.data);
+  // Conflux's ctx.http.post body encoding is not documented, so try the shapes OneDrive accepts in turn
+  // (form string, JSON object, JSON string, options-style). The first one that returns a token wins and is remembered.
+  var FORM = "application/x-www-form-urlencoded", JSONT = "application/json";
+  var tries = [
+    { name: "form", body: "appId=" + BADGER_APP, type: FORM },
+    { name: "object", body: { appId: BADGER_APP }, type: JSONT },
+    { name: "json-string", body: JSON.stringify({ appId: BADGER_APP }), type: JSONT },
+    { name: "object-no-header", body: { appId: BADGER_APP } },
+    { name: "options-body", body: null, opts: { body: JSON.stringify({ appId: BADGER_APP }), headers: { "Content-Type": JSONT } } },
+  ];
+  var preferred = await sget(ctx, "badgerShape");
+  if (preferred) tries.sort(function (a, b) { return (b.name === preferred) - (a.name === preferred); });
+  var body = null, notes = [];
+  for (var i = 0; i < tries.length && !body; i++) {
+    var t = tries[i], res = null;
+    try {
+      var opts = t.opts || { headers: t.type ? { "Content-Type": t.type, Accept: JSONT } : { Accept: JSONT }, timeoutMs: 15000 };
+      res = t.opts ? await ctx.http.post(BADGER, t.opts) : await ctx.http.post(BADGER, t.body, opts);
+    } catch (e) { notes.push(t.name + ": " + (e && e.message)); continue; }
+    var data = asJson(res && res.data);
+    if (data && data.token) { body = data; await sset(ctx, "badgerShape", t.name); break; }
+    var msg = data && data.Message ? data.Message : asText(res && res.data).slice(0, 80);
+    notes.push(t.name + ": HTTP " + (res && res.status) + (msg ? " " + msg : ""));
+    console.log("token " + notes[notes.length - 1]);
   }
-  if (!body || !body.token) throw fail("unavailable", "OneDrive did not hand out an access token (HTTP " + (res && res.status) + ").", true);
+  if (!body) throw fail("unavailable", "OneDrive did not hand out an access token. " + notes.join("; "), true);
   var expires = Date.parse(body.expiryTimeUtc) || Date.now() + 1800000;
   await sset(ctx, "badger", { token: body.token, expires: expires }, Math.max(60, Math.floor((expires - Date.now()) / 1000)));
   return body.token;
@@ -313,7 +331,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.0",
+  version: "1.0.1",
   engine: 1,
   permissions: { network: ["https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
