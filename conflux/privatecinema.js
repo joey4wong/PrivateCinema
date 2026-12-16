@@ -8,7 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.5";
+var VERSION = "1.0.6";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -234,7 +234,6 @@ async function buildLibrary(ctx, link) {
     if (!VIDEO_RE.test(v.name) || !(v.size > 0)) continue;
     var folder = (v.parentReference && v.parentReference.id) || "", stem = v.name.replace(/\.[^.]+$/, "").toLowerCase();
     var fan = byKey[folder + "/" + stem + "-fanart.jpg"] || byKey[folder + "/" + stem + "-fanart.jpeg"];
-    var por = byKey[folder + "/" + stem + ".jpg"] || byKey[folder + "/" + stem + "-poster.jpg"];
     var nfo = byKey[folder + "/" + stem + ".nfo"];
     var c = cat[v.id] || {}, s = side[v.id] || {}, p = parseName(v.name);
     var performers = (c.performers && c.performers.length ? c.performers : s.performers) || [];
@@ -256,7 +255,6 @@ async function buildLibrary(ctx, link) {
       codec: (v.video && v.video.fourCC) || "",
       backdrop: thumb(fan) || thumb(v),
       card: thumb(fan, true) || thumb(v, true),
-      poster: thumb(por),
       nfo: (nfo && nfo["@content.downloadUrl"]) || "",
       full: !!(c.title || s.title),
     });
@@ -280,11 +278,9 @@ async function findItem(ctx, ref) {
 }
 
 // ---------- presentation ----------
-function usePortrait(ctx) { return !!(ctx && ctx.settings && ctx.settings.portraitPosters === true); }
 function images(ctx, it, large) {
   var pic = large ? it.backdrop : it.card || it.backdrop;
   var img = { backdrop: pic || undefined, cover: pic || undefined };
-  if (usePortrait(ctx) && it.poster) img.poster = it.poster;
   return img;
 }
 function listItem(ctx, it, large) {
@@ -364,12 +360,11 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.5",
+  version: "1.0.6",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
     { name: "shareLink", title: "OneDrive share link", description: "View-only link to the library folder (https://1drv.ms/...).", type: "text", required: true },
-    { name: "portraitPosters", title: "Use portrait posters where Conflux needs one", description: "Off: Conflux falls back to the landscape image.", type: "boolean", default: false },
   ],
   extensions: [
     {
@@ -462,7 +457,6 @@ definePackage({
         var byLabel = lib.filter(function (x) { return !seen[x.id] && label && fold(x.label) === fold(label); });
         sortItems(byCast, "release").concat(sortItems(byLabel, "random")).forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
         var img = images(ctx, it, true);
-        if (usePortrait(ctx) && it.poster) img.detailPoster = it.poster;
         return {
           ref: { source: SOURCE, id: it.id, mediaType: "movie" },
           title: title,
