@@ -8,7 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.6";
+var VERSION = "1.0.7";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -295,11 +295,12 @@ function listItem(ctx, it, large) {
   };
 }
 function daySeed() { var d = new Date(); return d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + d.getUTCDate(); }
-function sortItems(items, mode) {
+function newSeed() { return String(Math.random()).slice(2, 10); }
+function sortItems(items, mode, seed) {
   var a = items.slice();
   if (mode === "release") a.sort(function (x, y) { return (y.date || "").localeCompare(x.date || "") || x.title.localeCompare(y.title); });
   else if (mode === "title") a.sort(function (x, y) { return x.title.localeCompare(y.title); });
-  else if (mode === "random") { var seed = daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
+  else if (mode === "random") { seed = seed || daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
   else a.sort(function (x, y) { return (y.added || "").localeCompare(x.added || "") || (y.date || "").localeCompare(x.date || ""); });
   return a;
 }
@@ -316,7 +317,16 @@ function paramFilter(params) {
   var label = params && typeof params.label === "string" ? params.label.trim() : "";
   return label ? "label:" + label : "";
 }
+// Page tokens: widgets/search use { type: "cursor", cursor: "N|seed" }; lists use { page: N, seed }.
+function pageSeed(page) {
+  if (page && typeof page === "object") {
+    if (typeof page.seed === "string") return page.seed;
+    if (typeof page.cursor === "string" && page.cursor.indexOf("|") > 0) return page.cursor.split("|")[1];
+  }
+  return "";
+}
 function pageNumber(page) {
+  if (page && typeof page === "object" && typeof page.cursor === "string") return parseInt(page.cursor, 10) || 1;
   if (page && typeof page === "object" && typeof page.page === "number") return page.page;
   if (typeof page === "number") return page;
   return 1;
@@ -331,7 +341,7 @@ var SORT_PARAM = {
   options: [
     { title: "Recently added", value: "added" },
     { title: "Release date", value: "release" },
-    { title: "Shuffle (changes daily)", value: "random" },
+    { title: "Shuffle", value: "random" },
     { title: "Title", value: "title" },
   ],
 };
@@ -347,10 +357,11 @@ var SAMPLE = {
 
 async function widgetLoad(ctx, input, fallbackSort, large) {
   var params = (input && input.params) || {};
-  var items = sortItems(filterItems(await library(ctx), paramFilter(params)), params.sort || fallbackSort);
+  var seed = pageSeed(input && input.page) || newSeed();
+  var items = sortItems(filterItems(await library(ctx), paramFilter(params)), params.sort || fallbackSort, seed);
   var s = slice(items, input && input.page, input && input.page ? PAGE : 30);
   var out = { items: s.part.map(function (it) { return listItem(ctx, it, large); }) };
-  if (s.more) out.next = { type: "page", page: s.n + 1 };
+  if (s.more) out.next = { type: "cursor", cursor: (s.n + 1) + "|" + seed };
   return out;
 }
 
@@ -360,7 +371,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.6",
+  version: "1.0.7",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -371,7 +382,7 @@ definePackage({
       type: "widget", id: "rail", title: "PrivateCinema", template: "backdrop-rail", families: ["extraLarge"],
       headerIntent: "list", ref: ALL_REF,
       params: [SORT_PARAM, LABEL_PARAM],
-      cache: { ttlSeconds: 1500 },
+      cache: { ttlSeconds: 0 },
       placeholderData: SAMPLE,
       resolveTitle: async function (ctx, input) {
         var p = (input && input.params) || {};
@@ -385,7 +396,7 @@ definePackage({
       type: "widget", id: "hero", title: "PrivateCinema Spotlight", template: "backdrop-hero", families: ["medium", "large"],
       headerIntent: "list", ref: ALL_REF,
       params: [Object.assign({}, SORT_PARAM, { default: "random" }), LABEL_PARAM],
-      cache: { ttlSeconds: 1500 },
+      cache: { ttlSeconds: 0 },
       placeholderData: SAMPLE,
       load: function (ctx, input) { return widgetLoad(ctx, input, "random", true); },
     },
@@ -393,7 +404,7 @@ definePackage({
       type: "list", id: "all", title: "PrivateCinema Library", style: "backdrop-grid",
       accepts: { sources: [SOURCE] },
       search: { id: "main" },
-      cache: { ttlSeconds: 1500 },
+      cache: { ttlSeconds: 0 },
       load: async function (ctx, input) {
         var params = (input && input.params) || {};
         var ref = input && input.ref && input.ref.id ? String(input.ref.id) : "";
@@ -401,10 +412,11 @@ definePackage({
         if (input && input.tab) filter = input.tab === "all" ? "" : input.tab;
         else if (ref.indexOf("list:cast:") === 0 || ref.indexOf("list:label:") === 0) filter = ref.slice(5);
         else filter = paramFilter(params);
-        var items = sortItems(filterItems(await library(ctx), filter), params.sort || "added");
+        var seed = pageSeed(input && input.page) || newSeed();
+        var items = sortItems(filterItems(await library(ctx), filter), params.sort || "added", seed);
         var s = slice(items, input && input.page, PAGE);
         var out = { items: s.part.map(function (it) { return listItem(ctx, it); }) };
-        if (s.more) out.next = { page: s.n + 1 };
+        if (s.more) out.next = { page: s.n + 1, seed: seed };
         return out;
       },
     },
@@ -431,7 +443,7 @@ definePackage({
     {
       type: "detail", id: "main", title: "PrivateCinema",
       accepts: { sources: [SOURCE], mediaTypes: ["movie"] },
-      cache: { ttlSeconds: 600 },
+      cache: { ttlSeconds: 0 },
       load: async function (ctx, input) {
         var it = await findItem(ctx, input && input.ref);
         if (!it) return null;
@@ -455,7 +467,7 @@ definePackage({
         var castKeys = performers.map(fold);
         var byCast = lib.filter(function (x) { return !seen[x.id] && x.performers.some(function (p) { return castKeys.indexOf(fold(p)) !== -1; }); });
         var byLabel = lib.filter(function (x) { return !seen[x.id] && label && fold(x.label) === fold(label); });
-        sortItems(byCast, "release").concat(sortItems(byLabel, "random")).forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
+        sortItems(byCast, "release").concat(sortItems(byLabel, "random", newSeed())).forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
         var img = images(ctx, it, true);
         return {
           ref: { source: SOURCE, id: it.id, mediaType: "movie" },
