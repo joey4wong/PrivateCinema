@@ -8,6 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
+var VERSION = "1.0.3";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -48,8 +49,23 @@ function base64url(bytes) {
 }
 function shareId(link) { return "u!" + base64url(utf8(String(link).trim())); }
 function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+function bytesToText(b) {
+  var out = "", i = 0;
+  while (i < b.length) { // UTF-8 decode (JSON here is ASCII in practice)
+    var c = b[i++];
+    if (c < 0x80) out += String.fromCharCode(c);
+    else if (c < 0xe0) out += String.fromCharCode(((c & 31) << 6) | (b[i++] & 63));
+    else if (c < 0xf0) out += String.fromCharCode(((c & 15) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63));
+    else { var cp = ((c & 7) << 18) | ((b[i++] & 63) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63); cp -= 0x10000; out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023)); }
+  }
+  return out;
+}
 function asJson(data) {
   if (data == null) return null;
+  if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) data = bytesToText(new Uint8Array(data));
+  else if (typeof Uint8Array !== "undefined" && data instanceof Uint8Array) data = bytesToText(data);
+  else if (data && data.type === "Buffer" && Array.isArray(data.data)) data = bytesToText(data.data);
+  else if (Array.isArray(data) && data.length && typeof data[0] === "number") data = bytesToText(data);
   if (typeof data === "string") { try { return JSON.parse(data); } catch (e) { return null; } }
   return data;
 }
@@ -82,6 +98,7 @@ async function badger(ctx, force) {
     var saved = await sget(ctx, "badger");
     if (saved && saved.token && saved.expires - Date.now() > 600000) return saved.token;
   }
+  var fileNote = "";
   // 1) Published token file (refreshed by a GitHub Action): Conflux's ctx.http.post does not send bodies.
   try {
     var pub = await ctx.http.get(TOKEN_FILE + "?h=" + Math.floor(Date.now() / 3600000), { timeoutMs: 15000, headers: { Accept: "application/json" } });
@@ -90,8 +107,10 @@ async function badger(ctx, force) {
       await sset(ctx, "badger", { token: pj.token, expires: pexp }, Math.max(60, Math.floor((pexp - Date.now()) / 1000)));
       return pj.token;
     }
-    console.log("token file: HTTP " + (pub && pub.status) + (pj && pj.expiryTimeUtc ? " expired " + pj.expiryTimeUtc : ""));
-  } catch (e) { console.log("token file: " + (e && e.message)); }
+    var raw = pub && pub.data;
+    fileNote = "token file: HTTP " + (pub && pub.status) + ", data " + (raw == null ? "none" : typeof raw === "string" ? "text " + raw.slice(0, 40) : Object.prototype.toString.call(raw)) + (pj && pj.expiryTimeUtc ? ", expires " + pj.expiryTimeUtc : "");
+    console.log(fileNote);
+  } catch (e) { fileNote = "token file: " + (e && e.message); console.log(fileNote); }
   // 2) Fallback: ask OneDrive directly. Conflux's ctx.http.post body encoding is not documented, so try the shapes OneDrive accepts in turn
   // (form string, JSON object, JSON string, options-style). The first one that returns a token wins and is remembered.
   var FORM = "application/x-www-form-urlencoded", JSONT = "application/json";
@@ -117,7 +136,7 @@ async function badger(ctx, force) {
     notes.push(t.name + ": HTTP " + (res && res.status) + (msg ? " " + msg : ""));
     console.log("token " + notes[notes.length - 1]);
   }
-  if (!body) throw fail("unavailable", "OneDrive did not hand out an access token. " + notes.join("; "), true);
+  if (!body) throw fail("unavailable", "v" + VERSION + ": OneDrive did not hand out an access token. " + fileNote + ". Direct request: " + notes.join("; "), true);
   var expires = Date.parse(body.expiryTimeUtc) || Date.now() + 1800000;
   await sset(ctx, "badger", { token: body.token, expires: expires }, Math.max(60, Math.floor((expires - Date.now()) / 1000)));
   return body.token;
@@ -342,7 +361,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.2",
+  version: VERSION,
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
