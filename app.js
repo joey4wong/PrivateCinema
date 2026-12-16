@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName,isReadyVideo} from './onedrive.mjs?v=28';
+import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName,isReadyVideo} from './onedrive.mjs?v=29';
 import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';

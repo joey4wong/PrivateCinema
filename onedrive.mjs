@@ -19,7 +19,8 @@ export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name
 // OneDrive may expose a zero-byte placeholder during an upload. Wait for a nonzero,
 // committed file that has stayed unchanged for 10 minutes before showing it.
 export const isReadyVideo=(item,now=Date.now())=>{
-  if(!item?.file||!isVideoName(item.name)||!(Number(item.size)>0))return false;
+  const hashes=item?.file?.hashes||{};
+  if(!item?.file||!isVideoName(item.name)||!(Number(item.size)>0)||!(hashes.quickXorHash||hashes.sha256Hash||hashes.sha1Hash))return false;
   const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||'');
   return Number.isFinite(changed)&&now-changed>=10*60*1000;
 };
