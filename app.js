@@ -233,7 +233,10 @@ const rekeyArt=(ids,items)=>{if(!ids||Object.keys(ids).every(k=>k.includes('/'))
   for(const f of items){const old=String(f.name||'').replace(/\.[^.]+$/,'').toLowerCase();if(ids[old])out[artKey(f)]=ids[old];}return out;};
 const localArt=file=>artFiles[artKey(file)]||'';
 const localArtFull=file=>{const f=artFull[artKey(file)]||'';return f&&f!==localArt(file)?f:'';};
-function metaScene(file){const m=jm()[file?.id];if(!m?.code)return null;
+// Entries are keyed by OneDrive item id; a re-uploaded file (new id, e.g. MKV re-muxed to MP4) falls back to the same filename stem.
+const stemOf=n=>String(n||"").replace(/\.[^.]+$/,"").toLowerCase();
+function metaFor(file){const map=jm();const hit=map[file?.id];if(hit)return hit;const st=stemOf(file?.name);if(!st)return null;for(const v of Object.values(map))if(v&&v.name&&stemOf(v.name)===st)return v;return null;}
+function metaScene(file){const m=metaFor(file);if(!m?.code)return null;
   // Censored: AV Entertainment's large jacket (1280px) first, the JavBus copy in OneDrive (750px) as backup.
   // Uncensored: the OneDrive copy first (studio images often block hotlinking).
   const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=[localArt(file),localArtFull(file),...(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c])].filter(Boolean); // same-name fanart in OneDrive first

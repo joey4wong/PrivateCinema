@@ -228,6 +228,11 @@ async function buildLibrary(ctx, link) {
   var catalog = (await download(ctx, catalogUrl, true)) || {};
   var meta = (await download(ctx, metaUrl, true)) || {};
   var cat = catalog.items || {}, side = meta.items || {};
+  // Entries are keyed by item id; a re-uploaded file (new id) falls back to an entry with the same filename stem.
+  function byStem(map, st) {
+    for (var k in map) { var e = map[k]; if (e && e.name && String(e.name).replace(/\.[^.]+$/, "").toLowerCase() === st) return e; }
+    return null;
+  }
   var items = [];
   for (var j = 0; j < files.length; j++) {
     var v = files[j];
@@ -235,7 +240,7 @@ async function buildLibrary(ctx, link) {
     var folder = (v.parentReference && v.parentReference.id) || "", stem = v.name.replace(/\.[^.]+$/, "").toLowerCase();
     var fan = byKey[folder + "/" + stem + "-fanart.jpg"] || byKey[folder + "/" + stem + "-fanart.jpeg"];
     var nfo = byKey[folder + "/" + stem + ".nfo"];
-    var c = cat[v.id] || {}, s = side[v.id] || {}, p = parseName(v.name);
+    var c = cat[v.id] || byStem(cat, stem) || {}, s = side[v.id] || byStem(side, stem) || {}, p = parseName(v.name);
     var performers = (c.performers && c.performers.length ? c.performers : s.performers) || [];
     items.push({
       id: v.id,
@@ -371,7 +376,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.7",
+  version: "1.0.8",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
