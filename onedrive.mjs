@@ -1,7 +1,7 @@
 // Anonymous read-only access to one shared OneDrive folder. No account credentials or file mutations.
 const API='https://my.microsoftpersonalcontent.com/_api/v2.0';
 const APP='5cbed6ac-a083-4e14-b191-b4ba07653de2';
-const FIELDS='id,name,size,eTag,createdDateTime,file,folder,parentReference,@content.downloadUrl';
+const FIELDS='id,name,size,eTag,createdDateTime,lastModifiedDateTime,file,folder,parentReference,@content.downloadUrl';
 let cachedToken=null,expires=0,inflight=null;
 function shareId(link){const b=new TextEncoder().encode(link.trim());let s='';for(const n of b)s+=String.fromCharCode(n);return 'u!'+btoa(s).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');}
 async function token(force=false){
@@ -16,6 +16,13 @@ async function get(url,retry=true){const r=await fetch(url,{headers:{Authorizati
   if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
 // Video files shown on the wall. AVI (MPEG-4 Part 2 / Xvid) plays through movi-player's software decoder.
 export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
+// OneDrive may expose a zero-byte placeholder during an upload. Wait for a nonzero,
+// committed file that has stayed unchanged for 10 minutes before showing it.
+export const isReadyVideo=(item,now=Date.now())=>{
+  if(!item?.file||!isVideoName(item.name)||!(Number(item.size)>0))return false;
+  const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||'');
+  return Number.isFinite(changed)&&now-changed>=10*60*1000;
+};
 // Files the browser's own <video> cannot open reliably; they use movi-player instead.
 // MKV: MPEG-2/AC-3 DVD rips and some H.264 tracks fail natively (checked 2026-12-14); HEVC MKV also plays fine in movi-player.
 export const needsMovi=name=>/\.(avi|mkv)$/i.test(String(name||''));
@@ -44,7 +51,7 @@ export async function listShare(link){
         if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=artKey(item,item.name.replace(/-fanart\.jpe?g$/i,''));
           artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';artIds[k]=imageKey(item);continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
-        if(item.file&&isVideoName(item.name))parts.push([item]);
+        if(isReadyVideo(item))parts.push([item]);
         else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
       }
       for(const part of await Promise.all(parts))out.push(...part);

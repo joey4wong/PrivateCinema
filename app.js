@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName} from './onedrive.mjs?v=27';
+import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName,isReadyVideo} from './onedrive.mjs?v=28';
 import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
@@ -361,7 +361,7 @@ async function openLibrary({password,keys}){
   if(typeof shareLink!=='string'||!shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
   let metadata=[],catKey=null;
   if(catEnv){const result=await open(catEnv,keys?.catalog);metadata=result.items;coverKey=result.key;metadataConnected=true;catKey={salt:catEnv.salt,key:result.key};}
-  const build=()=>{entries=driveItems.filter(file=>!deleted.has(file.id)).map(file=>{
+  const build=()=>{entries=driveItems.filter(file=>isReadyVideo(file)&&!deleted.has(file.id)).map(file=>{
     const match=metadataFor(file.name,metadata);
     const item={id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
       poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
@@ -391,7 +391,14 @@ $('unlockForm').addEventListener('submit',async e=>{
   catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
   finally{$('unlockBtn').disabled=false;}
 });
-document.addEventListener('visibilitychange',async()=>{if(document.hidden||demo||!shareLink||Date.now()-lastLoad<15000)return;lastLoad=Date.now();try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}});
+let autoRefreshing=false;
+async function refreshVisibleLibrary(){
+  if(document.hidden||demo||!shareLink||autoRefreshing||listing||Date.now()-lastLoad<60000)return;
+  autoRefreshing=true;lastLoad=Date.now();
+  try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}finally{autoRefreshing=false;}
+}
+document.addEventListener('visibilitychange',refreshVisibleLibrary);
+setInterval(refreshVisibleLibrary,2*60*1000);
 // ---- Card meta (performers · label · date · size), click a name/label to filter, sort ----
 const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
 let filter=null,sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();
