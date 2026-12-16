@@ -8,7 +8,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.4";
+var VERSION = "1.0.5";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -364,7 +364,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.4",
+  version: "1.0.5",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -399,21 +399,6 @@ definePackage({
       accepts: { sources: [SOURCE] },
       search: { id: "main" },
       cache: { ttlSeconds: 1500 },
-      tabs: async function (ctx, input) {
-        var items = await library(ctx), counts = {}, names = {};
-        for (var i = 0; i < items.length; i++) {
-          var l = items[i].label; if (!l) continue;
-          var k = fold(l); counts[k] = (counts[k] || 0) + 1; names[k] = names[k] || l;
-        }
-        var labels = Object.keys(counts).filter(function (k) { return counts[k] >= 2; })
-          .sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
-        var tabs = [{ id: "all", title: "All" }, { id: "4k", title: "4K" }, { id: "western", title: "Western" }, { id: "jav", title: "Japanese" }]
-          .concat(labels.map(function (k) { return { id: "label:" + names[k], title: names[k] }; }));
-        var ref = input && input.ref && input.ref.id ? String(input.ref.id) : "";
-        var wanted = fold(ref.indexOf("list:label:") === 0 ? ref.slice(5) : paramFilter(input && input.params));
-        var pick = tabs.filter(function (t) { return wanted && fold(t.id) === wanted; })[0];
-        return { tabs: tabs, default: pick ? pick.id : "all" };
-      },
       load: async function (ctx, input) {
         var params = (input && input.params) || {};
         var ref = input && input.ref && input.ref.id ? String(input.ref.id) : "";
