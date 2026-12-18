@@ -3,12 +3,13 @@
 // with landscape artwork: Name-fanart.jpg next to each video, written by Vixen AutoNamer.
 // Titles, cast, label, date and description come from .conflux.json (AutoNamer), then .cinema-meta.json and the
 // video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs are fetched fresh for every play.
+// Performer photos: ".person.<Name>.jpg" in the shared folder root becomes that performer's Cast avatar.
 // No account sign-in and no file changes: everything goes through the share link.
 
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.10";
+var VERSION = "1.0.11";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -218,10 +219,13 @@ async function scan(ctx, link) {
 
 async function buildLibrary(ctx, link) {
   var files = await scan(ctx, link);
-  var byKey = {}, catalogUrl = "", metaUrl = "";
+  var byKey = {}, catalogUrl = "", metaUrl = "", avatars = {};
   for (var i = 0; i < files.length; i++) {
     var f = files[i], dir = (f.parentReference && f.parentReference.id) || "";
     byKey[dir + "/" + f.name.toLowerCase()] = f;
+    // Original file, not a thumbnail: OneDrive's c480x300 thumbnail would crop a square face to landscape.
+    var pm = f.name.match(/^\.person\.(.+)\.(jpe?g|png|webp)$/i);
+    if (pm && f["@content.downloadUrl"]) avatars[fold(pm[1])] = f["@content.downloadUrl"];
     if (f.name === ".conflux.json") catalogUrl = f["@content.downloadUrl"];
     if (f.name === ".cinema-meta.json") metaUrl = f["@content.downloadUrl"];
   }
@@ -264,17 +268,18 @@ async function buildLibrary(ctx, link) {
       full: !!(c.title || s.title),
     });
   }
-  return { at: Date.now(), items: items };
+  return { at: Date.now(), items: items, avatars: avatars };
 }
 
-async function library(ctx) {
+async function libraryData(ctx) {
   var link = shareLink(ctx), key = "lib:" + hash(link);
   var saved = await sget(ctx, key);
-  if (saved && saved.items && Date.now() - saved.at < LIB_TTL * 1000) return saved.items;
+  if (saved && saved.items && saved.avatars && Date.now() - saved.at < LIB_TTL * 1000) return saved;
   var lib = await buildLibrary(ctx, link);
   await sset(ctx, key, lib, LIB_TTL);
-  return lib.items;
+  return lib;
 }
+async function library(ctx) { return (await libraryData(ctx)).items; }
 async function findItem(ctx, ref) {
   if (!ref || ref.source !== SOURCE || !ref.id) return null;
   var items = await library(ctx);
@@ -379,7 +384,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.10",
+  version: "1.0.11",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -470,7 +475,7 @@ definePackage({
           }
         }
         var facts = [it.code, it.censored === true ? "Censored" : it.censored === false ? "Uncensored" : "", it.quality, sizeText(it.size)].filter(Boolean);
-        var lib = await library(ctx), related = [], seen = {};
+        var libData = await libraryData(ctx), lib = libData.items, avatars = libData.avatars || {}, related = [], seen = {};
         seen[it.id] = 1;
         var castKeys = performers.map(fold);
         var byCast = lib.filter(function (x) { return !seen[x.id] && x.performers.some(function (p) { return castKeys.indexOf(fold(p)) !== -1; }); });
@@ -485,7 +490,7 @@ definePackage({
           overview: plot || undefined,
           releaseDate: date || undefined,
           images: img,
-          people: performers.map(function (p) { return { id: "cast:" + p, title: p, role: "Performer" }; }),
+          people: performers.map(function (p) { return { id: "cast:" + p, title: p, avatar: avatars[fold(p)] || undefined, role: "Performer" }; }),
           related: related,
           runtimeSeconds: it.seconds || undefined,
         };
