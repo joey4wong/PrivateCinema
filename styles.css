@@ -306,3 +306,5 @@ html.app ::selection{background:rgba(183,183,183,0.333)}
 
 /* Native fullscreen button: no dark hover circle, so it matches the custom PiP and volume buttons. */
 video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fullscreen-button:hover,video::-webkit-media-controls-fullscreen-button:focus,video::-webkit-media-controls-fullscreen-button:active{background-color:transparent!important;box-shadow:none!important}
+
+.card[data-resume] .poster::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--pink) var(--resume,0%),rgba(255,255,255,.28) var(--resume,0%));pointer-events:none;z-index:2}

@@ -83,7 +83,7 @@ function render(){
     }else if(cardCover(item)){showCover(item,poster);
     }else if(item.poster){remoteImg(item,poster);}
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
-    card.append(poster,title);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
+    card.append(poster,title);if(item.driveItem)paintResume(card,item.driveItem.id);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
       wrap.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,wrap,e.clientX,e.clientY);});
       let press=null,sx=0,sy=0;
@@ -184,7 +184,7 @@ async function play(item){
       setTimeout(()=>clearInterval(watch),20000);
       // No canplay at all within 15 s: try software decoding anyway.
       setTimeout(()=>{if(live()&&!software&&el.currentTime<.1)toSoftware();},15000);
-      pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
+      trackPlayback(el,file.id,{waitForFrames:true});pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
     }catch{if(version===loadVersion)message('Could not load the player. Check the connection and try again.');}
     return;
   }
@@ -204,7 +204,7 @@ async function play(item){
         el.play().catch(()=>{});
       }catch{if(version===loadVersion)message('Could not refresh this video from OneDrive.');}
     });
-    el.src=url;host.replaceChildren(el);player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
+    trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
   }
   try{
     await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),12000))]);
@@ -219,6 +219,42 @@ async function play(item){
     el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
   }
 }
+// ---- Resume where you stopped, and playback speed ( < and > ). Kept in this browser. ----
+const POS_KEY='pc:pos:v1',RATE_KEY='pc:rate:v1',RATES=[0.5,0.75,1,1.25,1.5,1.75,2];
+const positions=()=>store.get(POS_KEY)||{};
+const savedPos=id=>{const p=positions()[id];return p&&p.t>0?p:null;};
+const rateNow=()=>{const r=store.get(RATE_KEY);return RATES.includes(r)?r:1;};
+const clock=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');};
+// Under 10 s in, or within the last 30 s / 5 %, counts as not started / finished: nothing is kept.
+function savePos(id,t,d){if(!id||!Number.isFinite(t))return;const all=positions(),dur=Number.isFinite(d)&&d>0?d:0;
+  if(t<10||(dur&&(t>dur-30||t/dur>.95)))delete all[id];else all[id]={t:Math.floor(t),d:Math.round(dur),at:Date.now()};
+  const keys=Object.keys(all);if(keys.length>300)keys.sort((x,y)=>all[x].at-all[y].at).slice(0,keys.length-300).forEach(k=>delete all[k]);
+  store.set(POS_KEY,all);const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);}
+function paintResume(card,id){const p=savedPos(id);
+  if(p&&p.d){card.style.setProperty('--resume',Math.min(100,p.t/p.d*100).toFixed(1)+'%');card.dataset.resume='';}else{card.style.removeProperty('--resume');delete card.dataset.resume;}}
+// Native <video>: seek as soon as metadata is in. movi-player: wait until frames are really moving,
+// so its own start-up checks (clock stuck at 0 -> software decoding) are not fooled by the seek.
+function trackPlayback(el,id,{waitForFrames=false}={}){
+  const saved=savedPos(id);let ready=!saved,stopped=false,last=0;
+  const applyRate=()=>{const r=rateNow();try{el.defaultPlaybackRate=r;el.playbackRate=r;}catch{}};
+  const resume=()=>{if(ready)return;ready=true;const d=el.duration;if(Number.isFinite(d)&&d>0&&saved.t>=d-30)return;
+    try{el.currentTime=saved.t;flash('Resumed at '+clock(saved.t),2400);}catch{}};
+  const save=()=>{if(!stopped&&ready&&el.currentTime>0)savePos(id,el.currentTime,el.duration);};
+  if(waitForFrames){const wait=()=>{if(ready||stopped){el.removeEventListener('timeupdate',wait);return;}if(el.currentTime>.3){el.removeEventListener('timeupdate',wait);resume();}};el.addEventListener('timeupdate',wait);}
+  else el.addEventListener('loadedmetadata',()=>{applyRate();resume();},{once:true});
+  el.addEventListener('canplay',applyRate,{once:true});el.addEventListener('playing',()=>{if(el.playbackRate!==rateNow())applyRate();},{once:true});
+  el.addEventListener('timeupdate',()=>{const n=Date.now();if(n-last>5000){last=n;save();}});
+  el.addEventListener('pause',save);
+  el.addEventListener('ended',()=>{if(!stopped){ready=true;savePos(id,Infinity,el.duration);}});
+  el.__savePos=(stop)=>{save();if(stop)stopped=true;};el.__applyRate=applyRate;applyRate();
+}
+document.addEventListener('keydown',e=>{
+  if(overlay.hidden||!player||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;if(e.key!=='<'&&e.key!=='>')return;
+  const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
+  e.preventDefault();e.stopPropagation();const i=RATES.indexOf(rateNow()),r=RATES[Math.max(0,Math.min(RATES.length-1,i+(e.key==='>'?1:-1)))];
+  store.set(RATE_KEY,r);player.__applyRate?.();flash(r+'×');},true);
+addEventListener('pagehide',()=>player?.__savePos?.());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)player?.__savePos?.();});
 // ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----
 const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matches persist across visits (localStorage). Key includes id, size and name, so renames re-match.
@@ -323,7 +359,7 @@ function openPicker(item){
 }
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
-function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
 // Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
 function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
@@ -456,7 +492,7 @@ pipBtn.addEventListener('click',async()=>{const v=player;if(!v||v.tagName!=='VID
   try{if(document.pictureInPictureElement===v)await document.exitPictureInPicture();
     else if(document.pictureInPictureEnabled&&v.requestPictureInPicture){if(v.readyState<1)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}));await v.requestPictureInPicture();}
     else v.webkitSetPresentationMode(v.webkitPresentationMode==='picture-in-picture'?'inline':'picture-in-picture');}catch{}});
-function flash(text){host.querySelector('.seek-flash')?.remove();const n=document.createElement('div');n.className='seek-flash';n.textContent=text;host.append(n);n.addEventListener('animationend',()=>n.remove());}
+function flash(text,ms){host.querySelector('.seek-flash')?.remove();const n=document.createElement('div');n.className='seek-flash';n.textContent=text;if(ms)n.style.animationDuration=ms+'ms';host.append(n);n.addEventListener('animationend',()=>n.remove());}
 document.addEventListener('keydown',e=>{
   if(overlay.hidden||!player||player.tagName!=='VIDEO'||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
   const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
