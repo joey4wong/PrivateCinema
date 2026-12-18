@@ -141,7 +141,7 @@ function shelfRow(title,list,opts){
 // One click moves by the cards that fit on screen (at least one). On a looping row the position is first
 // moved by one full set when needed (it looks identical), so the smooth scroll never has to be corrected midway.
 function stepRow(row,dir){const it=row.children[0]?.getBoundingClientRect().width||0;if(!it)return;
-  const n=Math.max(1,Math.floor(row.clientWidth/it)),w=row.loopW;let cur=Math.round(row.scrollLeft/it)*it;
+  const n=Math.max(1,Math.floor(row.clientWidth/it)),w=loopWidth(row);let cur=Math.round(row.scrollLeft/it)*it;
   if(w){const target=cur+dir*n*it;if(target<w*.5){row.scrollLeft+=w;cur+=w;}else if(target>w*1.5){row.scrollLeft-=w;cur-=w;}}
   row.navUntil=Date.now()+700;row.scrollTo({left:cur+dir*n*it,behavior:'smooth'});}
 function renderShelves(q=search.value.trim()){
@@ -151,7 +151,7 @@ function renderShelves(q=search.value.trim()){
   const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
   const sig=JSON.stringify(cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]));
   shelves.hidden=!cont.length;if(sig===shelfSig)return;shelfSig=sig;
-  const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');scroll[r.dataset.shelf]=row.loopW?(row.scrollLeft%row.loopW):row.scrollLeft;}
+  const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');const w=loopWidth(row);scroll[r.dataset.shelf]=w?(row.scrollLeft%w):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
     return {date:dayLabel(new Date(p.at),true),chip:d?mins(d-p.t)+' left':'',progress:d?p.t/d:null};}));
@@ -161,10 +161,12 @@ function renderShelves(q=search.value.trim()){
 // Endless row: the cards are laid out three times and the scroll position is moved by one full set
 // whenever it drifts out of the middle copy, so swiping right never reaches an end. No arrows.
 // Rows narrower than the screen stay as they are.
+const itemW=row=>row.children[0]?.getBoundingClientRect().width||0;
+const loopWidth=row=>row.loopN?row.loopN*itemW(row):0;
 function loopRow(row,start=0){
   const items=[...row.children];if(!items.length)return;
   const setW=items.length*items[0].getBoundingClientRect().width;
-  if(setW<=row.clientWidth+1){row.loopW=0;row.scrollLeft=start;row.parentElement?.classList.add('static');dragRow(row);return;}
+  if(setW<=row.clientWidth+1){row.loopN=0;row.scrollLeft=start;row.parentElement?.classList.add('static');dragRow(row);return;}
   for(const copy of [0,1])for(const it of items){const c=it.cloneNode(true);c.setAttribute('aria-hidden','true');c.classList.add('clone');
     const src=it.querySelector('.shelf-card'),dst=c.querySelector('.shelf-card');dst.tabIndex=-1;
     dst.addEventListener('click',e=>{e.preventDefault();src.click();});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
@@ -179,15 +181,15 @@ function loopRow(row,start=0){
   const mo=new MutationObserver(()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);});
   for(const it of items)mo.observe(it,{subtree:true,childList:true,attributes:true,attributeFilter:['src','hidden','class']});
   row.addEventListener('load',()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);},true);
-  row.loopW=setW;row.scrollLeft=setW+start;
-  row.addEventListener('scroll',()=>{const w=row.loopW;if(!w||row.dragging||Date.now()<(row.navUntil||0))return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
+  row.loopN=items.length;row.scrollLeft=setW+start;
+  row.addEventListener('scroll',()=>{const w=loopWidth(row);if(!w||row.dragging||Date.now()<(row.navUntil||0))return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
   dragRow(row);}
 // Mouse drag to scroll (trackpads and touch already scroll natively). A drag never counts as a click.
 function dragRow(row){let x0=0,s0=0,moved=false,id=null;
   row.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;id=e.pointerId;x0=e.clientX;s0=row.scrollLeft;moved=false;});
   row.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const dx=e.clientX-x0;
     if(!moved&&Math.abs(dx)>6){moved=true;row.dragging=true;row.classList.add('dragging');row.setPointerCapture(id);}
-    if(moved){let s=s0-dx;const w=row.loopW;if(w){if(s<w*.5){s+=w;s0+=w;}else if(s>w*1.5){s-=w;s0-=w;}}row.scrollLeft=s;}});
+    if(moved){let s=s0-dx;const w=loopWidth(row);if(w){if(s<w*.5){s+=w;s0+=w;}else if(s>w*1.5){s-=w;s0-=w;}}row.scrollLeft=s;}});
   const end=e=>{if(e.pointerId!==id)return;id=null;if(!moved)return;row.dragging=false;
     // Let the snap settle on the nearest card once the mouse is released.
     row.classList.remove('dragging');const it=row.children[0]?.getBoundingClientRect().width||1;row.scrollTo({left:Math.round(row.scrollLeft/it)*it,behavior:'smooth'});};
