@@ -106,17 +106,17 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 function dayLabel(d,relative){if(!(d instanceof Date)||isNaN(d))return '';const now=new Date();
   if(relative){const day=x=>Math.floor((x-new Date(x).getTimezoneOffset()*6e4)/864e5);const diff=day(now)-day(d);if(diff===0)return 'Today';if(diff===1)return 'Yesterday';}
   return MONTHS[d.getMonth()]+' '+d.getDate()+(d.getFullYear()===now.getFullYear()?'':', '+d.getFullYear());}
-const mins=s=>{s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?h+'h '+(m?m+'m':''):m+'m';};
+const mins=s=>{s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?(m?h+'h '+m+'m':h+'h'):m+'m';};
 function shelfCard(item,{date,chip,progress}){
   const col=document.createElement('div');col.className='shelf-item';
   const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
   const card=document.createElement('button');card.type='button';card.className='shelf-card';card.setAttribute('aria-label','Play '+item.title);card.dataset.id=item.id;
   const bg=document.createElement('div');bg.className='poster shelf-bg';fillPoster(item,bg);
-  const thumb=document.createElement('img');thumb.className='shelf-thumb';thumb.alt='';thumb.hidden=true;
+  const thumb=document.createElement('img');thumb.className='shelf-thumb';thumb.alt='';thumb.hidden=true;thumb.onerror=()=>{thumb.hidden=true;};thumb.onload=()=>{thumb.hidden=false;};
   // The small cover mirrors whatever image the backdrop ends up with (cache, fanart, official, thumbnail).
-  const sync=()=>{const img=bg.querySelector('img');const src=img?.currentSrc||img?.src||'';if(src&&thumb.src!==src)thumb.src=src;thumb.hidden=!src;
+  const sync=()=>{const img=bg.querySelector('img');const src=img?.currentSrc||img?.src||'';if(!src)thumb.hidden=true;else if(thumb.src!==src){thumb.hidden=true;thumb.src=src;}
     const jacket=!!img?.classList.contains('jacket');card.classList.toggle('is-jacket',jacket);};
-  new MutationObserver(sync).observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});sync();
+  new MutationObserver(sync).observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});bg.addEventListener('load',sync,true);sync();
   const m=metaOf(item),text=document.createElement('div');text.className='shelf-text';
   const h=document.createElement('div');h.className='shelf-title';h.textContent=item.title;
   const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=[m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');
