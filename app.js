@@ -66,6 +66,13 @@ function showCover(item,poster){const c=cardCover(item),now=coverNow(c.key);
 // Matching finishes cards one by one; redraw the wall at most every 250 ms instead of once per card.
 let renderTimer=0;
 function scheduleRender(){if(renderTimer)return;renderTimer=setTimeout(()=>{renderTimer=0;if(menuEl){scheduleRender();return;}render();},250);}
+function fillPoster(item,poster){poster.append(fallback());
+  if(item.poster&&item.posterKind==='encrypted'&&coverKey){const img=document.createElement('img');img.alt='';img.loading='lazy';
+    img.dataset.poster=item.poster;img.dataset.type=item.posterType||'image/jpeg';
+    img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
+    poster.replaceChildren(img);observer.observe(img);
+  }else if(cardCover(item)){showCover(item,poster);
+  }else if(item.poster){remoteImg(item,poster);}}
 function render(){
   clearTimeout(renderTimer);renderTimer=0;
   const focusId=document.activeElement?.closest?.('#grid .card-wrap')?.dataset.id;
@@ -75,13 +82,7 @@ function render(){
   for(const item of shown){
     const wrap=document.createElement('div');wrap.className='card-wrap';wrap.dataset.id=item.id;
     const card=document.createElement('button');card.className='card';card.type='button';card.setAttribute('aria-label',`Play ${item.title}`);
-    const poster=document.createElement('div');poster.className='poster';poster.append(fallback());
-    if(item.poster&&item.posterKind==='encrypted'&&coverKey){const img=document.createElement('img');img.alt='';img.loading='lazy';
-      img.dataset.poster=item.poster;img.dataset.type=item.posterType||'image/jpeg';
-      img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
-      poster.replaceChildren(img);observer.observe(img);
-    }else if(cardCover(item)){showCover(item,poster);
-    }else if(item.poster){remoteImg(item,poster);}
+    const poster=document.createElement('div');poster.className='poster';fillPoster(item,poster);
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
     card.append(poster,title);if(item.driveItem)paintResume(card,item.driveItem.id);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
@@ -96,7 +97,62 @@ function render(){
   if(focusId)[...grid.children].find(w=>w.dataset.id===focusId)?.querySelector('.card')?.focus({preventScroll:true});
   empty.hidden=shown.length>0;empty.querySelector('h2').textContent=favOnly&&!q&&!filter?'No favorites yet':q||filter?'No results':'No videos';
   empty.querySelector('p').textContent='';
+  renderShelves(q);
 }
+// ---- Home shelves: Continue Watching and Latest Movies, horizontal rows with a dated timeline. ----
+// Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
+const shelves=$('shelves');let shelfSig='';
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dayLabel(d,relative){if(!(d instanceof Date)||isNaN(d))return '';const now=new Date();
+  if(relative){const day=x=>Math.floor((x-new Date(x).getTimezoneOffset()*6e4)/864e5);const diff=day(now)-day(d);if(diff===0)return 'Today';if(diff===1)return 'Yesterday';}
+  return MONTHS[d.getMonth()]+' '+d.getDate()+(d.getFullYear()===now.getFullYear()?'':', '+d.getFullYear());}
+const mins=s=>{s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?h+'h '+(m?m+'m':''):m+'m';};
+function shelfCard(item,{date,chip,progress}){
+  const col=document.createElement('div');col.className='shelf-item';
+  const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
+  const card=document.createElement('button');card.type='button';card.className='shelf-card';card.setAttribute('aria-label','Play '+item.title);card.dataset.id=item.id;
+  const bg=document.createElement('div');bg.className='poster shelf-bg';fillPoster(item,bg);
+  const thumb=document.createElement('img');thumb.className='shelf-thumb';thumb.alt='';thumb.hidden=true;
+  // The small cover mirrors whatever image the backdrop ends up with (cache, fanart, official, thumbnail).
+  const sync=()=>{const img=bg.querySelector('img');const src=img?.currentSrc||img?.src||'';if(src&&thumb.src!==src)thumb.src=src;thumb.hidden=!src;
+    const jacket=!!img?.classList.contains('jacket');card.classList.toggle('is-jacket',jacket);};
+  new MutationObserver(sync).observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});sync();
+  const m=metaOf(item),text=document.createElement('div');text.className='shelf-text';
+  const h=document.createElement('div');h.className='shelf-title';h.textContent=item.title;
+  const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=[m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');
+  text.append(h,sub);card.append(bg,thumb,text);
+  if(chip){const c=document.createElement('span');c.className='shelf-chip';c.textContent=chip;card.append(c);}
+  if(progress!=null){const p=document.createElement('span');p.className='shelf-progress';p.style.setProperty('--p',Math.min(100,progress*100).toFixed(1)+'%');card.append(p);}
+  card.addEventListener('click',()=>play(item));
+  if(item.driveItem)card.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,card,e.clientX,e.clientY);});
+  col.append(tl,card);return col;}
+function shelfRow(title,list,opts,onMore){
+  const sec=document.createElement('section');sec.className='shelf';sec.dataset.shelf=title;
+  const head=document.createElement('h2');head.className='shelf-h';
+  if(onMore){const b=document.createElement('button');b.type='button';b.className='shelf-more';b.textContent=title;b.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>');b.addEventListener('click',onMore);head.append(b);}
+  else head.textContent=title;
+  const row=document.createElement('div');row.className='shelf-row';
+  for(const x of list)row.append(shelfCard(x,opts(x)));
+  sec.append(head,row);return sec;}
+function renderShelves(q=search.value.trim()){
+  const on=mode==='home'&&!q&&!filter;
+  if(!on){shelves.hidden=true;return;}
+  const pos=positions(),withFile=entries.filter(x=>x.driveItem);
+  const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
+  const rel=x=>{const d=metaOf(x).date;return d?Date.parse(d+'T00:00:00Z')||0:0;};
+  const latest=withFile.filter(rel).sort((a,b)=>rel(b)-rel(a)).slice(0,12);
+  const sig=JSON.stringify([cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]),latest.map(x=>[x.id,x.title,x.poster,rel(x)])]);
+  shelves.hidden=!cont.length&&!latest.length;if(sig===shelfSig)return;shelfSig=sig;
+  const scroll={};for(const r of shelves.querySelectorAll('.shelf'))scroll[r.dataset.shelf]=r.querySelector('.shelf-row').scrollLeft;
+  const parts=[];
+  if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
+    return {date:dayLabel(new Date(p.at),true),chip:d?mins(d-p.t)+' left':'',progress:d?p.t/d:null};}));
+  if(latest.length)parts.push(shelfRow('Latest Movies',latest,x=>{const m=metaOf(x),d=new Date(m.date+'T00:00:00');
+    return {date:dayLabel(d,false),chip:m.duration?mins(m.duration):''};},()=>{
+      sortState={key:'released',dir:-1};store.set(SORT_KEY,sortState);render();shelves.querySelector('.all-h')?.scrollIntoView({behavior:'smooth',block:'start'});}));
+  const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
+  shelves.replaceChildren(...parts);
+  for(const r of shelves.querySelectorAll('.shelf'))r.querySelector('.shelf-row').scrollLeft=scroll[r.dataset.shelf]||0;}
 const observer=new IntersectionObserver(async records=>{
   for(const record of records){if(!record.isIntersecting)continue;const img=record.target;observer.unobserve(img);
     try{const ref=img.dataset.poster;if(!/^covers\/\d{6}\.bin$/.test(ref))throw new Error('Invalid cover path');
@@ -326,7 +382,7 @@ function openPicker(item){
 }
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
-function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();player.removeAttribute('src');player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();player.removeAttribute('src');player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';renderShelves();}
 // Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
 function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
