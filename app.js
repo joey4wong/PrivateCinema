@@ -132,7 +132,18 @@ function shelfRow(title,list,opts){
   head.textContent=title;
   const row=document.createElement('div');row.className='shelf-row';
   for(const x of list)row.append(shelfCard(x,opts(x)));
-  sec.append(head,row);return sec;}
+  // Arrow buttons on both edges (shown while the pointer is over the row), so the row moves without dragging.
+  const track=document.createElement('div');track.className='shelf-track';track.append(row);
+  for(const dir of [-1,1]){const b=document.createElement('button');b.type='button';b.className='shelf-nav '+(dir<0?'prev':'next');b.setAttribute('aria-label',dir<0?'Previous':'Next');
+    b.innerHTML=`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${dir<0?'M15 5.5 8.5 12 15 18.5':'M9 5.5 15.5 12 9 18.5'}" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    b.addEventListener('click',e=>{e.stopPropagation();stepRow(row,dir);});track.append(b);}
+  sec.append(head,track);return sec;}
+// One click moves by the cards that fit on screen (at least one). On a looping row the position is first
+// moved by one full set when needed (it looks identical), so the smooth scroll never has to be corrected midway.
+function stepRow(row,dir){const it=row.children[0]?.getBoundingClientRect().width||0;if(!it)return;
+  const n=Math.max(1,Math.floor(row.clientWidth/it)),w=row.loopW;let cur=Math.round(row.scrollLeft/it)*it;
+  if(w){const target=cur+dir*n*it;if(target<w*.5){row.scrollLeft+=w;cur+=w;}else if(target>w*1.5){row.scrollLeft-=w;cur-=w;}}
+  row.navUntil=Date.now()+700;row.scrollTo({left:cur+dir*n*it,behavior:'smooth'});}
 function renderShelves(q=search.value.trim()){
   const on=mode==='home'&&!q&&!filter;
   if(!on){shelves.hidden=true;return;}
@@ -153,7 +164,7 @@ function renderShelves(q=search.value.trim()){
 function loopRow(row,start=0){
   const items=[...row.children];if(!items.length)return;
   const setW=items.length*items[0].getBoundingClientRect().width;
-  if(setW<=row.clientWidth+1){row.loopW=0;row.scrollLeft=start;dragRow(row);return;}
+  if(setW<=row.clientWidth+1){row.loopW=0;row.scrollLeft=start;row.parentElement?.classList.add('static');dragRow(row);return;}
   for(const copy of [0,1])for(const it of items){const c=it.cloneNode(true);c.setAttribute('aria-hidden','true');c.classList.add('clone');
     const src=it.querySelector('.shelf-card'),dst=c.querySelector('.shelf-card');dst.tabIndex=-1;
     dst.addEventListener('click',e=>{e.preventDefault();src.click();});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
@@ -169,7 +180,7 @@ function loopRow(row,start=0){
   for(const it of items)mo.observe(it,{subtree:true,childList:true,attributes:true,attributeFilter:['src','hidden','class']});
   row.addEventListener('load',()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);},true);
   row.loopW=setW;row.scrollLeft=setW+start;
-  row.addEventListener('scroll',()=>{const w=row.loopW;if(!w||row.dragging)return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
+  row.addEventListener('scroll',()=>{const w=row.loopW;if(!w||row.dragging||Date.now()<(row.navUntil||0))return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
   dragRow(row);}
 // Mouse drag to scroll (trackpads and touch already scroll natively). A drag never counts as a click.
 function dragRow(row){let x0=0,s0=0,moved=false,id=null;
