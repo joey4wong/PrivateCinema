@@ -4,12 +4,13 @@
 // Titles, cast, label, date and description come from .conflux.json (AutoNamer), then .cinema-meta.json and the
 // video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs are fetched fresh for every play.
 // Performer photos: ".person.<Name>.jpg" in the shared folder root becomes that performer's Cast avatar.
+// .cast.json in the root lists performers to hide everywhere ({ "hide": [names] }).
 // No account sign-in and no file changes: everything goes through the share link.
 
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.11";
+var VERSION = "1.0.12";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -219,7 +220,7 @@ async function scan(ctx, link) {
 
 async function buildLibrary(ctx, link) {
   var files = await scan(ctx, link);
-  var byKey = {}, catalogUrl = "", metaUrl = "", avatars = {};
+  var byKey = {}, catalogUrl = "", metaUrl = "", castUrl = "", avatars = {};
   for (var i = 0; i < files.length; i++) {
     var f = files[i], dir = (f.parentReference && f.parentReference.id) || "";
     byKey[dir + "/" + f.name.toLowerCase()] = f;
@@ -228,9 +229,12 @@ async function buildLibrary(ctx, link) {
     if (pm && f["@content.downloadUrl"]) avatars[fold(pm[1])] = f["@content.downloadUrl"];
     if (f.name === ".conflux.json") catalogUrl = f["@content.downloadUrl"];
     if (f.name === ".cinema-meta.json") metaUrl = f["@content.downloadUrl"];
+    if (f.name === ".cast.json") castUrl = f["@content.downloadUrl"];
   }
   var catalog = (await download(ctx, catalogUrl, true)) || {};
   var meta = (await download(ctx, metaUrl, true)) || {};
+  var castCfg = (await download(ctx, castUrl, true)) || {}, hidden = {};
+  (castCfg.hide || []).forEach(function (n) { hidden[fold(n)] = 1; });
   var cat = catalog.items || {}, side = meta.items || {};
   // Entries are keyed by item id; a re-uploaded file (new id) falls back to an entry with the same filename stem.
   function byStem(map, st) {
@@ -253,7 +257,7 @@ async function buildLibrary(ctx, link) {
       title: c.title || s.title || p.title,
       label: c.label || s.label || p.label,
       date: c.date || s.date || p.date,
-      performers: performers.filter(function (x) { return x && !/\d{3,}/.test(x); }),
+      performers: performers.filter(function (x) { return x && !/\d{3,}/.test(x) && !hidden[fold(x)]; }),
       plot: c.plot || "",
       code: c.code || s.code || "",
       censored: c.code ? !!c.censored : s.code ? !!s.censored : null,
@@ -268,13 +272,13 @@ async function buildLibrary(ctx, link) {
       full: !!(c.title || s.title),
     });
   }
-  return { at: Date.now(), items: items, avatars: avatars };
+  return { at: Date.now(), items: items, avatars: avatars, hidden: hidden };
 }
 
 async function libraryData(ctx) {
   var link = shareLink(ctx), key = "lib:" + hash(link);
   var saved = await sget(ctx, key);
-  if (saved && saved.items && saved.avatars && Date.now() - saved.at < LIB_TTL * 1000) return saved;
+  if (saved && saved.items && saved.avatars && saved.hidden && Date.now() - saved.at < LIB_TTL * 1000) return saved;
   var lib = await buildLibrary(ctx, link);
   await sset(ctx, key, lib, LIB_TTL);
   return lib;
@@ -384,7 +388,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.11",
+  version: "1.0.12",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -475,7 +479,8 @@ definePackage({
           }
         }
         var facts = [it.code, it.censored === true ? "Censored" : it.censored === false ? "Uncensored" : "", it.quality, sizeText(it.size)].filter(Boolean);
-        var libData = await libraryData(ctx), lib = libData.items, avatars = libData.avatars || {}, related = [], seen = {};
+        var libData = await libraryData(ctx), lib = libData.items, avatars = libData.avatars || {}, hidden = libData.hidden || {}, related = [], seen = {};
+        performers = performers.filter(function (p) { return !hidden[fold(p)]; });
         seen[it.id] = 1;
         var castKeys = performers.map(fold);
         var byCast = lib.filter(function (x) { return !seen[x.id] && x.performers.some(function (p) { return castKeys.indexOf(fold(p)) !== -1; }); });
