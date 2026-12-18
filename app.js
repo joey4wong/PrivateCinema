@@ -146,7 +146,7 @@ function addVolume(video){
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
-  const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
+  const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('dlNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
     if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
@@ -481,6 +481,18 @@ async function init(){let pending=null;
 }
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOWNLOAD='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// ---- Download the original file from OneDrive. Its download URL answers with Content-Disposition: attachment
+// and the real filename, so the browser saves it with its own download manager and the page stays put. ----
+async function downloadVideo(item){
+  let file=item?.driveItem;if(!file)return;
+  toast('Preparing download…');
+  let url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
+  if(!url){if(!downloadUrl(file)){try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}file=driveItems.find(x=>x.id===file.id)||file;}url=downloadUrl(file);}
+  if(!url){toast('Could not get a download link. Try again in a moment.');return;}
+  const a=document.createElement('a');a.href=url;a.download=file.name||'';a.rel='noopener';a.hidden=true;document.body.append(a);a.click();a.remove();
+  toast('Downloading '+(file.name||'video'));
+}
 let afterOpen=null;
 function toast(text,action){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
   const label=document.createElement('span');label.textContent=text;n.replaceChildren(label);
@@ -520,6 +532,7 @@ async function removeVideo(item,wrap){
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});
+$('dlNow').addEventListener('click',()=>{if(current)downloadVideo(current);});
 // ---- Favorites: kept in this browser and, when signed in, in OneDrive (Apps/StarAtlas/privatecinema-favorites.json). ----
 const HEART='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor"/></svg>';
 const HEART_O='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -531,7 +544,7 @@ async function syncFavs(){if(favSynced||!signedIn())return;favSynced=true;
 async function toggleFav(item){const id=item.driveItem.id,on=!favs.has(id);on?favs.add(id):favs.delete(id);store.set(FAV_KEY,[...favs]);render();
   toast(on?`Added to favorites`:`Removed from favorites`);
   if(signedIn())writeAppFile(FAV_FILE,{ids:[...favs]}).catch(()=>{});}
-// ---- Right-click (long-press on touch) menu: Favorite, Delete ----
+// ---- Right-click (long-press on touch) menu: Favorite, Download, Delete ----
 let menuEl=null,menuY=0;
 function closeMenu(){if(!menuEl)return;menuEl.remove();menuEl=null;document.querySelector('.card-wrap.menu-on')?.classList.remove('menu-on');}
 function openMenu(item,wrap,x,y){closeMenu();wrap.classList.add('menu-on');
@@ -540,6 +553,7 @@ function openMenu(item,wrap,x,y){closeMenu();wrap.classList.add('menu-on');
     b.addEventListener('click',e=>{e.stopPropagation();closeMenu();fn();});m.append(b);};
   const fav=favs.has(item.driveItem.id);
   add(fav?HEART:HEART_O,fav?'Remove from favorites':'Add to favorites','',()=>toggleFav(item));
+  add(DOWNLOAD,'Download','',()=>downloadVideo(item));
   add(TRASH,'Delete','danger',()=>removeVideo(item));
   document.body.append(m);menuEl=m;menuY=window.scrollY;
   const r=m.getBoundingClientRect(),px=Math.min(x,innerWidth-r.width-8),py=y+r.height>innerHeight-8?y-r.height:y;
