@@ -36,7 +36,7 @@ button,input,textarea{font:inherit}::selection{background:#f5a3c755}
 .dialog{width:min(980px,100%);background:var(--panel);border:1px solid var(--line-strong);border-radius:16px;overflow:hidden;box-shadow:0 25px 100px #000c,0 0 80px rgba(139,139,139,0.102)}
 .player-head{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:20px}.player-head h2{font-size:15px;font-weight:600;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .close{color:var(--ink);background:rgba(183,183,183,0.102);border:0;border-radius:9px;width:34px;height:34px;cursor:pointer;flex:none}.close:hover{background:rgba(183,183,183,0.239)}
-.video-wrap{position:relative;background:#000;aspect-ratio:16/9;display:grid;place-items:center}.video-wrap movi-player,.video-wrap video{width:100%;height:100%;display:block;background:#000}
+.video-wrap{position:relative;background:#000;aspect-ratio:16/9;display:grid;place-items:center}.video-wrap video{width:100%;height:100%;display:block;background:#000}
 .player-message{position:absolute;padding:20px;text-align:center;color:var(--muted);font-size:14px}
 .picker{max-height:calc(100vh - 40px);display:flex;flex-direction:column}.picker-file{margin:4px 0 0;color:var(--muted);font-size:12px}
 .pick-list{overflow:auto;padding:4px 18px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}

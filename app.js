@@ -1,5 +1,5 @@
 import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,needsMovi,startsInSoftware,isVideoName,isReadyVideo} from './onedrive.mjs?v=29';
+import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,isVideoName,isReadyVideo} from './onedrive.mjs?v=30';
 import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
 import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
 import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
@@ -165,44 +165,12 @@ async function play(item){
   message('Loading player…');
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
-  // AVI and MKV: the browser cannot open many of these (MPEG-4 Part 2, MPEG-2, AC-3), so movi-player plays them.
-  // It gets the OneDrive URL directly; movi-player brings its own controls, volume, PiP and shortcuts.
-  // Hardware decoding first (HEVC/H.264); if that fails or no frame arrives, switch to software decoding (FFmpeg WASM).
-  if(file&&needsMovi(file.name)){
-    try{
-      await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),20000))]);
-      await customElements.whenDefined('movi-player');if(version!==loadVersion)return;
-      const el=document.createElement('movi-player');el.setAttribute('controls','');el.setAttribute('playsinline','');
-      let software=startsInSoftware(file.name);if(software)el.setAttribute('sw','');
-      const saved=store.get(VOL_KEY);if(saved&&Number.isFinite(saved.v)){el.volume=Math.min(1,Math.max(0,saved.v));el.muted=!!saved.m;}
-      el.addEventListener('volumechange',()=>store.set(VOL_KEY,{v:el.volume,m:el.muted}));
-      const live=()=>version===loadVersion&&player===el;
-      // play() right after src is set is ignored in software mode, so keep nudging until it runs.
-      const start=(tries=15)=>{if(!live()||!el.paused||tries<=0)return;el.play().catch(()=>{});setTimeout(()=>start(tries-1),1000);};
-      // After switching to software decoding the element can report "playing" while the clock stays at 0;
-      // a pause + play once it has data gets it moving. Stops as soon as time advances.
-      // If software decoding can't start it either (VC-1/WMV, some MPEG-2), say so instead of spinning forever.
-      const giveUp=()=>{if(live()&&el.currentTime<.1)message('This video format can’t play in the browser. Convert it to MP4 (H.264) to watch it here.');};
-      const kick=(tries=20)=>{if(!live())return;if(tries<=0){giveUp();return;}const t0=el.currentTime;setTimeout(()=>{if(!live())return;if(el.currentTime>t0+.05)return;
-        if(el.readyState>=3){el.pause();el.play().catch(()=>{});}else if(el.paused)el.play().catch(()=>{});kick(tries-1);},1500);};
-      const toSoftware=()=>{if(software||!live())return;software=true;try{el.enableSoftwareDecoding();}catch{}kick();};
-      el.addEventListener('error',()=>{if(!live())return;if(!software)toSoftware();else message('Could not play this video. Its format or OneDrive link may be unavailable.');});
-      el.addEventListener('canplay',()=>{start();setTimeout(()=>{if(live()&&!software&&el.currentTime<0.1)toSoftware();},8000);},{once:true});
-      // movi-player can switch to its "Format Unsupported" screen without firing any event: watch for it.
-      const watch=setInterval(()=>{if(!live()||software||el.currentTime>.1){clearInterval(watch);return;}if(el._isUnsupported){clearInterval(watch);toSoftware();}},400);
-      setTimeout(()=>clearInterval(watch),20000);
-      // No canplay at all within 15 s: try software decoding anyway.
-      setTimeout(()=>{if(live()&&!software&&el.currentTime<.1)toSoftware();},15000);
-      trackPlayback(el,file.id,{waitForFrames:true});pipBtn.hidden=true;host.replaceChildren(el);player=el;el.src=url;
-    }catch{if(version===loadVersion)message('Could not load the player. Check the connection and try again.');}
-    return;
-  }
   if(file){
     const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';
     let refreshed=false;
     el.addEventListener('error',async()=>{
       if(version!==loadVersion)return;
-      if(refreshed){message('Could not play this video. Its format or OneDrive link may be unavailable.');return;}
+      if(refreshed){message('Could not play this video. If it is not an H.264 MP4, convert it to MP4 and upload it again.');return;}
       refreshed=true;const position=el.currentTime;
       try{
         let newUrl=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
@@ -215,18 +183,8 @@ async function play(item){
     });
     trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
   }
-  try{
-    await Promise.race([import('./vendor/movi-player/0.4.1/element.js'),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Player timeout')),12000))]);
-    await customElements.whenDefined('movi-player');if(version!==loadVersion)return;
-    const el=document.createElement('movi-player');el.setAttribute('controls','');el.setAttribute('fallback','native');el.setAttribute('playsinline','');
-    host.replaceChildren(el);player=el;
-    el.src=url;
-    el.play().catch(()=>{});
-  }catch{
-    if(version!==loadVersion)return;
-    const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';el.src=url;
-    el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
-  }
+  const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';el.src=url;
+  el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
 }
 // ---- Resume where you stopped, and playback speed ( < and > ). Kept in this browser. ----
 const POS_KEY='pc:pos:v1',RATE_KEY='pc:rate:v1',RATES=[0.5,0.75,1,1.25,1.5,1.75,2];
@@ -241,16 +199,14 @@ function savePos(id,t,d){if(!id||!Number.isFinite(t))return;const all=positions(
   store.set(POS_KEY,all);const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);}
 function paintResume(card,id){const p=savedPos(id);
   if(p&&p.d){card.style.setProperty('--resume',Math.min(100,p.t/p.d*100).toFixed(1)+'%');card.dataset.resume='';}else{card.style.removeProperty('--resume');delete card.dataset.resume;}}
-// Native <video>: seek as soon as metadata is in. movi-player: wait until frames are really moving,
-// so its own start-up checks (clock stuck at 0 -> software decoding) are not fooled by the seek.
-function trackPlayback(el,id,{waitForFrames=false}={}){
+// Seek to the saved spot as soon as metadata is in.
+function trackPlayback(el,id){
   const saved=savedPos(id);let ready=!saved,stopped=false,last=0;
   const applyRate=()=>{const r=rateNow();try{el.defaultPlaybackRate=r;el.playbackRate=r;}catch{}};
   const resume=()=>{if(ready)return;ready=true;const d=el.duration;if(Number.isFinite(d)&&d>0&&saved.t>=d-30)return;
     try{el.currentTime=saved.t;flash('Resumed at '+clock(saved.t),2400);}catch{}};
   const save=()=>{if(!stopped&&ready&&el.currentTime>0)savePos(id,el.currentTime,el.duration);};
-  if(waitForFrames){const wait=()=>{if(ready||stopped){el.removeEventListener('timeupdate',wait);return;}if(el.currentTime>.3){el.removeEventListener('timeupdate',wait);resume();}};el.addEventListener('timeupdate',wait);}
-  else el.addEventListener('loadedmetadata',()=>{applyRate();resume();},{once:true});
+  el.addEventListener('loadedmetadata',()=>{applyRate();resume();},{once:true});
   el.addEventListener('canplay',applyRate,{once:true});el.addEventListener('playing',()=>{if(el.playbackRate!==rateNow())applyRate();},{once:true});
   el.addEventListener('timeupdate',()=>{const n=Date.now();if(n-last>5000){last=n;save();}});
   el.addEventListener('pause',save);
@@ -370,7 +326,7 @@ function openPicker(item){
 }
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
-function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();player.removeAttribute('src');player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
 // Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
 function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}

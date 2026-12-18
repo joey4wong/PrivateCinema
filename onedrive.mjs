@@ -14,7 +14,7 @@ async function token(force=false){
 }
 async function get(url,retry=true){const r=await fetch(url,{headers:{Authorization:'Badger '+await token(),Prefer:'autoredeem'}});
   if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
-// Video files shown on the wall. AVI (MPEG-4 Part 2 / Xvid) plays through movi-player's software decoder.
+// Video files shown on the wall. All play in the browser's own <video>; files it can't open should be converted to MP4 (H.264).
 export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
 // OneDrive may expose a zero-byte placeholder during an upload. Wait for a nonzero,
 // committed file that has stayed unchanged for 10 minutes before showing it.
@@ -24,11 +24,6 @@ export const isReadyVideo=(item,now=Date.now())=>{
   const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||'');
   return Number.isFinite(changed)&&now-changed>=10*60*1000;
 };
-// Files the browser's own <video> cannot open reliably; they use movi-player instead.
-// MKV: MPEG-2/AC-3 DVD rips and some H.264 tracks fail natively (checked 2026-12-14); HEVC MKV also plays fine in movi-player.
-export const needsMovi=name=>/\.(avi|mkv)$/i.test(String(name||''));
-// AVI (MPEG-4 Part 2) has no hardware decoder in the browser, so it starts in software mode right away.
-export const startsInSoftware=name=>/\.avi$/i.test(String(name||''));
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
   // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.
@@ -71,33 +66,3 @@ export const thumbnail=item=>item.thumbnails?.[0]?.large?.url||item.thumbnails?.
 export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.video.duration)/1000:0;
 export const downloadUrl=item=>item['@content.downloadUrl']||'';
 
-// Range-based source for Movi Player. Refreshes expiring, preauthenticated URLs without exposing a permanent link.
-export class OneDriveSource{
-  constructor(item,refresh){this.id=item.id;this.size=item.size;this.url=downloadUrl(item);this.refresh=refresh;this.blockSize=4*1024*1024;this.cache=new Map();this.closed=false;}
-  async getSize(){return this.size;}getKey(){return `onedrive:${this.id}`;}seek(offset){return offset;}getPosition(){return 0;}close(){this.closed=true;this.cache.clear();}
-  async block(n,retry=0){const start=n*this.blockSize,end=Math.min(this.size,start+this.blockSize)-1;
-    try{const r=await fetch(this.url,{headers:{Range:`bytes=${start}-${end}`}});
-      if([401,403,404].includes(r.status))throw Object.assign(new Error('Expired video URL'),{expired:true});
-      if(r.status!==206)throw new Error(`Video range: HTTP ${r.status}`);
-      const data=await r.arrayBuffer();if(data.byteLength!==end-start+1)throw new Error('Incomplete range');return data;
-    }catch(e){if(this.closed||retry>=2)throw e;
-      if(e.expired){const fresh=await this.refresh();if(!fresh)throw e;this.url=fresh;}
-      else await new Promise(resolve=>setTimeout(resolve,350*(retry+1)));
-      return this.block(n,retry+1);
-    }
-  }
-  async read(offset,length){
-    if(this.closed||offset>=this.size)return new ArrayBuffer(0);
-    const end=Math.min(this.size,offset+length),first=Math.floor(offset/this.blockSize),last=Math.floor((end-1)/this.blockSize);
-    const tasks=[];for(let i=first;i<=last;i++){
-      if(!this.cache.has(i)){const p=this.block(i).catch(e=>{this.cache.delete(i);throw e;});this.cache.set(i,p);}
-      const p=this.cache.get(i);this.cache.delete(i);this.cache.set(i,p);tasks.push(p);
-    }
-    while(this.cache.size>24)this.cache.delete(this.cache.keys().next().value);
-    const blocks=await Promise.all(tasks),out=new Uint8Array(end-offset);let pos=0;
-    blocks.forEach((part,k)=>{const data=new Uint8Array(part),start=(first+k)*this.blockSize;
-      const a=Math.max(offset,start)-start,b=Math.min(end,start+data.length)-start;
-      out.set(data.subarray(a,b),pos);pos+=b-a;
-    });return out.buffer;
-  }
-}
