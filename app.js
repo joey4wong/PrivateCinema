@@ -143,7 +143,7 @@ function renderShelves(q=search.value.trim()){
   const latest=withFile.filter(rel).sort((a,b)=>rel(b)-rel(a)).slice(0,12);
   const sig=JSON.stringify([cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]),latest.map(x=>[x.id,x.title,x.poster,rel(x)])]);
   shelves.hidden=!cont.length&&!latest.length;if(sig===shelfSig)return;shelfSig=sig;
-  const scroll={};for(const r of shelves.querySelectorAll('.shelf'))scroll[r.dataset.shelf]=r.querySelector('.shelf-row').scrollLeft;
+  const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');scroll[r.dataset.shelf]=row.loopW?(row.scrollLeft%row.loopW):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
     return {date:dayLabel(new Date(p.at),true),chip:d?mins(d-p.t)+' left':'',progress:d?p.t/d:null};}));
@@ -152,7 +152,43 @@ function renderShelves(q=search.value.trim()){
       sortState={key:'released',dir:-1};store.set(SORT_KEY,sortState);render();shelves.querySelector('.all-h')?.scrollIntoView({behavior:'smooth',block:'start'});}));
   const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
   shelves.replaceChildren(...parts);
-  for(const r of shelves.querySelectorAll('.shelf'))r.querySelector('.shelf-row').scrollLeft=scroll[r.dataset.shelf]||0;}
+  for(const r of shelves.querySelectorAll('.shelf'))loopRow(r.querySelector('.shelf-row'),scroll[r.dataset.shelf]||0);}
+// Endless row: the cards are laid out three times and the scroll position is moved by one full set
+// whenever it drifts out of the middle copy, so swiping right never reaches an end. No arrows.
+// Rows narrower than the screen stay as they are.
+function loopRow(row,start=0){
+  const items=[...row.children];if(!items.length)return;
+  const setW=items.length*items[0].getBoundingClientRect().width;
+  if(setW<=row.clientWidth+1){row.loopW=0;row.scrollLeft=start;dragRow(row);return;}
+  for(const copy of [0,1])for(const it of items){const c=it.cloneNode(true);c.setAttribute('aria-hidden','true');c.classList.add('clone');
+    const src=it.querySelector('.shelf-card'),dst=c.querySelector('.shelf-card');dst.tabIndex=-1;
+    dst.addEventListener('click',e=>{e.preventDefault();src.click();});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
+    row.append(c);}
+  // Live image elements are not copied by cloneNode's state, so mirror the original's images once they settle.
+  const mirror=()=>{const n=items.length;[...row.children].forEach((c,i)=>{if(i<n)return;const o=items[i%n];
+    const oi=o.querySelectorAll('img'),ci=c.querySelectorAll('img');
+    if(oi.length!==ci.length||[...oi].some((x,k)=>x.src!==ci[k].src||x.hidden!==ci[k].hidden)){
+      const bg=c.querySelector('.shelf-bg'),obg=o.querySelector('.shelf-bg');bg.replaceChildren(...[...obg.children].map(x=>x.cloneNode(true)));
+      const t=c.querySelector('.shelf-thumb'),ot=o.querySelector('.shelf-thumb');t.src=ot.src;t.hidden=ot.hidden;
+      c.querySelector('.shelf-card').className=o.querySelector('.shelf-card').className;}});};
+  const mo=new MutationObserver(()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);});
+  for(const it of items)mo.observe(it,{subtree:true,childList:true,attributes:true,attributeFilter:['src','hidden','class']});
+  row.addEventListener('load',()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);},true);
+  row.loopW=setW;row.scrollLeft=setW+start;
+  row.addEventListener('scroll',()=>{const w=row.loopW;if(!w||row.dragging)return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
+  dragRow(row);}
+// Mouse drag to scroll (trackpads and touch already scroll natively). A drag never counts as a click.
+function dragRow(row){let x0=0,s0=0,moved=false,id=null;
+  row.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;id=e.pointerId;x0=e.clientX;s0=row.scrollLeft;moved=false;});
+  row.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const dx=e.clientX-x0;
+    if(!moved&&Math.abs(dx)>6){moved=true;row.dragging=true;row.classList.add('dragging');row.setPointerCapture(id);}
+    if(moved){let s=s0-dx;const w=row.loopW;if(w){if(s<w*.5){s+=w;s0+=w;}else if(s>w*1.5){s-=w;s0-=w;}}row.scrollLeft=s;}});
+  const end=e=>{if(e.pointerId!==id)return;id=null;if(!moved)return;row.dragging=false;
+    // Let the snap settle on the nearest card once the mouse is released.
+    row.classList.remove('dragging');const it=row.children[0]?.getBoundingClientRect().width||1;row.scrollTo({left:Math.round(row.scrollLeft/it)*it,behavior:'smooth'});};
+  row.addEventListener('pointerup',end);row.addEventListener('pointercancel',end);
+  row.addEventListener('click',e=>{if(moved){e.preventDefault();e.stopPropagation();moved=false;}},true);
+  row.addEventListener('dragstart',e=>e.preventDefault());}
 const observer=new IntersectionObserver(async records=>{
   for(const record of records){if(!record.isIntersecting)continue;const img=record.target;observer.unobserve(img);
     try{const ref=img.dataset.poster;if(!/^covers\/\d{6}\.bin$/.test(ref))throw new Error('Invalid cover path');

@@ -325,7 +325,7 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .tl i{flex:none;width:12px;height:12px;border-radius:50%;background:#c9c9c9;box-shadow:0 0 0 6px rgba(255,255,255,.12)}
 .tl span{flex:none;white-space:nowrap}
 .tl b{flex:1;height:2px;background:rgba(255,255,255,.18);margin-right:0}
-.shelf-item:last-child .tl b{background:linear-gradient(90deg,rgba(255,255,255,.18),transparent)}
+.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{background:linear-gradient(90deg,rgba(255,255,255,.18),transparent)}
 .shelf-card{position:relative;display:block;width:calc(100% - 22px);aspect-ratio:16/9;margin:0;padding:0;border:0;border-radius:22px;overflow:hidden;background:#0d0d0d;color:#fff;text-align:left;cursor:pointer;
   box-shadow:0 14px 34px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08);transition:transform .25s,box-shadow .25s}
 .shelf-card:hover,.shelf-card:focus-visible{transform:translateY(-3px);box-shadow:0 18px 42px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.18);outline:none}
@@ -342,4 +342,6 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .shelf-chip{position:absolute;z-index:2;top:6%;right:4%;padding:6px 12px;border-radius:999px;background:rgba(30,30,30,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:14px;font-weight:600;color:#fff}
 .shelf-progress{position:absolute;z-index:3;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.25) var(--p))}
 @media(max-width:600px){.shelf-h{font-size:21px}.shelf-row{margin:0 -14px;padding:0 14px 6px;scroll-padding:0 14px}.shelf-item{width:84vw}.tl{font-size:14px}.shelf-chip{font-size:12px;padding:4px 9px}}
-@media(prefers-color-scheme:light){.tl i{background:#8a8a8a;box-shadow:0 0 0 6px rgba(0,0,0,.08)}.tl b{background:rgba(0,0,0,.14)}.shelf-item:last-child .tl b{background:linear-gradient(90deg,rgba(0,0,0,.14),transparent)}}
+@media(prefers-color-scheme:light){.tl i{background:#8a8a8a;box-shadow:0 0 0 6px rgba(0,0,0,.08)}.tl b{background:rgba(0,0,0,.14)}.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{background:linear-gradient(90deg,rgba(0,0,0,.14),transparent)}}
+.shelf-row.dragging{scroll-snap-type:none;cursor:grabbing}.shelf-row.dragging .shelf-card{pointer-events:none}
+.shelf-row img{-webkit-user-drag:none;user-select:none}
