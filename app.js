@@ -146,7 +146,7 @@ function addVolume(video){
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
-  const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('dlNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
+  const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
     if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
@@ -532,7 +532,6 @@ async function removeVideo(item,wrap){
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(current)removeVideo(current);});
-$('dlNow').addEventListener('click',()=>{if(current)downloadVideo(current);});
 // ---- Favorites: kept in this browser and, when signed in, in OneDrive (Apps/StarAtlas/privatecinema-favorites.json). ----
 const HEART='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor"/></svg>';
 const HEART_O='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
