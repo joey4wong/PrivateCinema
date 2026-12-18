@@ -191,8 +191,8 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 /* Empty states: text only, no icon tile. */
 .empty .empty-icon{display:none}.empty h2{margin-top:0}
 
-/* Vertical volume (Chromium desktop). The native horizontal slider is hidden only outside fullscreen. */
-.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-mute-button,.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-volume-slider,.video-wrap video.custom-vol:not(:fullscreen)::-webkit-media-controls-volume-control-container{display:none!important}
+/* Vertical volume (Chromium desktop), also in full screen (the player box goes full screen, not the video). */
+.video-wrap video.custom-vol::-webkit-media-controls-mute-button,.video-wrap video.custom-vol::-webkit-media-controls-volume-slider,.video-wrap video.custom-vol::-webkit-media-controls-volume-control-container{display:none!important}
 .vol{position:absolute;right:96px;bottom:25px;width:48px;height:48px;z-index:3;opacity:0;pointer-events:none;transition:opacity .25s}
 .video-wrap.vol-on .vol{opacity:1;pointer-events:auto}
 .vol-btn{width:48px;height:48px;display:grid;place-items:center;background:none;border:0;color:#fff;cursor:pointer;border-radius:50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
@@ -308,3 +308,5 @@ html.app ::selection{background:rgba(183,183,183,0.333)}
 video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fullscreen-button:hover,video::-webkit-media-controls-fullscreen-button:focus,video::-webkit-media-controls-fullscreen-button:active{background-color:transparent!important;box-shadow:none!important}
 
 .card[data-resume] .poster::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--pink) var(--resume,0%),rgba(255,255,255,.28) var(--resume,0%));pointer-events:none;z-index:2}
+.vol.fs-btn{right:0;padding:0;background:none;border:0;cursor:pointer;color:#fff}
+.video-wrap:fullscreen{aspect-ratio:auto;width:100vw;height:100vh;border-radius:0}

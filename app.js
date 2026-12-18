@@ -142,6 +142,15 @@ function addVolume(video){
     const pip=document.createElement('button');pip.type='button';pip.className='vol pip-btn';pip.setAttribute('aria-label','Picture in picture');pip.title='Picture in picture';
     pip.innerHTML='<span class="vol-btn"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="11" width="6.5" height="5" rx="1.2" fill="currentColor"/></svg></span>';
     pip.addEventListener('click',e=>{e.stopPropagation();if(document.pictureInPictureElement===video){document.exitPictureInPicture().catch(()=>{});return;}video.disablePictureInPicture=false;video.requestPictureInPicture().catch(()=>{video.disablePictureInPicture=true;});});host.append(pip);}
+  // Full screen takes the whole player box, not the bare <video>: Chrome's own fullscreen shows only the video,
+  // so the vertical volume was left behind and the native horizontal slider came back.
+  if(host.requestFullscreen){
+    video.setAttribute('controlslist',((video.getAttribute('controlslist')||'')+' nofullscreen').trim());
+    const fs=document.createElement('button');fs.type='button';fs.className='vol fs-btn';
+    const icon=()=>{const on=document.fullscreenElement===host;fs.setAttribute('aria-label',on?'Exit full screen':'Full screen');fs.title=on?'Exit full screen':'Full screen';fs.innerHTML='<span class="vol-btn">'+(on?'<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>':'<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')+'</span>';};
+    const toggle=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen().catch(()=>{});};
+    fs.addEventListener('click',e=>{e.stopPropagation();toggle();});video.addEventListener('dblclick',e=>{e.preventDefault();toggle();});
+    host.onfullscreenchange=icon;icon();host.append(fs);}
   wake();
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
@@ -249,9 +258,11 @@ function trackPlayback(el,id,{waitForFrames=false}={}){
   el.__savePos=(stop)=>{save();if(stop)stopped=true;};el.__applyRate=applyRate;applyRate();
 }
 document.addEventListener('keydown',e=>{
-  if(overlay.hidden||!player||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;if(e.key!=='<'&&e.key!=='>')return;
+  if(overlay.hidden||!player||e.metaKey||e.ctrlKey||e.altKey)return;
+  // The physical , < and . > keys, with or without Shift, and the Chinese input method's 《 》.
+  const dir=e.key==='>'||e.key==='》'||e.code==='Period'?1:e.key==='<'||e.key==='《'||e.code==='Comma'?-1:0;if(!dir)return;
   const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
-  e.preventDefault();e.stopPropagation();const i=RATES.indexOf(rateNow()),r=RATES[Math.max(0,Math.min(RATES.length-1,i+(e.key==='>'?1:-1)))];
+  e.preventDefault();e.stopPropagation();const i=RATES.indexOf(rateNow()),r=RATES[Math.max(0,Math.min(RATES.length-1,i+dir))];
   store.set(RATE_KEY,r);player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>player?.__savePos?.());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)player?.__savePos?.();});
@@ -359,7 +370,7 @@ function openPicker(item){
 }
 function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
 $('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
-function close(){loadVersion++;current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
+function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();if(player.tagName==='VIDEO')player.removeAttribute('src');else {player.sourceAdapter=null;player.src=null;}player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';}
 // Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
 function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
