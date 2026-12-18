@@ -99,7 +99,7 @@ function render(){
   empty.querySelector('p').textContent='';
   renderShelves(q);
 }
-// ---- Home shelves: Continue Watching and Latest Movies, horizontal rows with a dated timeline. ----
+// ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
 const shelves=$('shelves');let shelfSig='';
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -126,11 +126,10 @@ function shelfCard(item,{date,chip,progress}){
   card.addEventListener('click',()=>play(item));
   if(item.driveItem)card.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,card,e.clientX,e.clientY);});
   col.append(tl,card);return col;}
-function shelfRow(title,list,opts,onMore){
+function shelfRow(title,list,opts){
   const sec=document.createElement('section');sec.className='shelf';sec.dataset.shelf=title;
   const head=document.createElement('h2');head.className='shelf-h';
-  if(onMore){const b=document.createElement('button');b.type='button';b.className='shelf-more';b.textContent=title;b.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>');b.addEventListener('click',onMore);head.append(b);}
-  else head.textContent=title;
+  head.textContent=title;
   const row=document.createElement('div');row.className='shelf-row';
   for(const x of list)row.append(shelfCard(x,opts(x)));
   sec.append(head,row);return sec;}
@@ -139,17 +138,12 @@ function renderShelves(q=search.value.trim()){
   if(!on){shelves.hidden=true;return;}
   const pos=positions(),withFile=entries.filter(x=>x.driveItem);
   const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
-  const rel=x=>{const d=metaOf(x).date;return d?Date.parse(d+'T00:00:00Z')||0:0;};
-  const latest=withFile.filter(rel).sort((a,b)=>rel(b)-rel(a)).slice(0,12);
-  const sig=JSON.stringify([cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]),latest.map(x=>[x.id,x.title,x.poster,rel(x)])]);
-  shelves.hidden=!cont.length&&!latest.length;if(sig===shelfSig)return;shelfSig=sig;
+  const sig=JSON.stringify(cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]));
+  shelves.hidden=!cont.length;if(sig===shelfSig)return;shelfSig=sig;
   const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');scroll[r.dataset.shelf]=row.loopW?(row.scrollLeft%row.loopW):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
     return {date:dayLabel(new Date(p.at),true),chip:d?mins(d-p.t)+' left':'',progress:d?p.t/d:null};}));
-  if(latest.length)parts.push(shelfRow('Latest Movies',latest,x=>{const m=metaOf(x),d=new Date(m.date+'T00:00:00');
-    return {date:dayLabel(d,false),chip:m.duration?mins(m.duration):''};},()=>{
-      sortState={key:'released',dir:-1};store.set(SORT_KEY,sortState);render();shelves.querySelector('.all-h')?.scrollIntoView({behavior:'smooth',block:'start'});}));
   const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
   shelves.replaceChildren(...parts);
   for(const r of shelves.querySelectorAll('.shelf'))loopRow(r.querySelector('.shelf-row'),scroll[r.dataset.shelf]||0);}

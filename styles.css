@@ -311,12 +311,10 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .vol.fs-btn{right:0;padding:0;background:none;border:0;cursor:pointer;color:#fff}
 .video-wrap:fullscreen{aspect-ratio:auto;width:100vw;height:100vh;border-radius:0}
 
-/* Home shelves (Continue Watching, Latest Movies): dated timeline over large landscape cards. */
+/* Home shelf (Continue Watching): dated timeline over large landscape cards. */
 .shelves{margin:0 0 6px}
 .shelf{margin:0 0 34px}
 .shelf-h{margin:0 0 14px;font-size:26px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
-.shelf-more{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
-.shelf-more svg{color:var(--muted);transition:transform .2s}.shelf-more:hover svg{transform:translateX(3px)}
 .all-h{margin:4px 0 18px;scroll-margin-top:80px}
 .shelf-row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -28px;padding:0 28px 6px;scroll-padding:0 28px}
 .shelf-row::-webkit-scrollbar{display:none}
