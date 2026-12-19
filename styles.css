@@ -355,3 +355,7 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .shelf-nav:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:2px}
 .shelf-track.static .shelf-nav{display:none}
 @media(hover:none){.shelf-nav{display:none}}
+/* Small cover only for DVD jackets (their right half is the real front cover). Landscape-only covers get no
+   small cover (a centre crop of a wide image is not a poster); the title moves to the left edge instead. */
+.shelf-card:not(.is-jacket) .shelf-thumb{display:none}
+.shelf-card:not(.is-jacket) .shelf-text{left:5%}
