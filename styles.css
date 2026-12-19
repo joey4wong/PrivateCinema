@@ -358,3 +358,12 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
    small cover (a centre crop of a wide image is not a poster); the title moves to the left edge instead. */
 .shelf-card:not(.is-jacket) .shelf-thumb{display:none}
 .shelf-card:not(.is-jacket) .shelf-text{left:5%}
+/* Shelf arrows: same liquid glass as the toolbar buttons (clear lens, refracted edge via #pc-liquid, specular rim)
+   instead of frosted glass. They always sit on a cover image, so they keep the dark-glass look in light mode too. */
+.shelf-nav{isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 45%,rgba(255,255,255,.06));
+  -webkit-backdrop-filter:blur(2px) saturate(180%) brightness(1.08);backdrop-filter:url(#pc-liquid) blur(1.5px) saturate(180%) brightness(1.08);
+  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 14px rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.32),0 1px 3px rgba(0,0,0,.25)}
+.shelf-nav::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:radial-gradient(120% 70% at 30% 0%,rgba(255,255,255,.38),rgba(255,255,255,0) 55%),radial-gradient(90% 60% at 75% 110%,rgba(255,255,255,.16),rgba(255,255,255,0) 60%)}
+.shelf-nav svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.shelf-nav:hover{background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.05) 45%,rgba(255,255,255,.1))}
