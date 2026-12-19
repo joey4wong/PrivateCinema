@@ -564,6 +564,12 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(t instanceof HTMLButtonElement)t.blur();const v=player;
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
+// F: full screen (the whole player box, like the button). M: mute / unmute. Physical keys, so the Chinese IME doesn't matter.
+document.addEventListener('keydown',e=>{
+  if(overlay.hidden||!player||player.tagName!=='VIDEO'||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+  const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
+  if(e.code==='KeyF'){e.preventDefault();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});return;}
+  if(e.code==='KeyM'){e.preventDefault();const v=player;if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=.5;flash('Sound on');}else{v.muted=true;flash('Muted');}}});
 async function init(){let pending=null;
   try{const done=await finishSignIn();
     // Inside the sign-in pop-up: tokens are stored, the window closes itself; don't load the library here.
