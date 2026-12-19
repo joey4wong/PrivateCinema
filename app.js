@@ -114,7 +114,7 @@ function patchShelves(list){const byId=new Map(list.map(x=>[x.id,x]));
     if(t.textContent!==item.title){t.textContent=item.title;card.setAttribute('aria-label','Play '+item.title);}
     if(s.textContent!==sub)s.textContent=sub;
     // Covers: only the original card reloads; its clones copy it (see loopRow).
-    if(!card.closest('.clone')&&card.dataset.cover!==coverSig(item)){card.dataset.cover=coverSig(item);const bg=card.querySelector('.shelf-bg');bg.replaceChildren();fillPoster(item,bg);}}}
+    if(!card.closest('.clone')&&!card.classList.contains('previewing')&&card.dataset.cover!==coverSig(item)){card.dataset.cover=coverSig(item);const bg=card.querySelector('.shelf-bg');bg.replaceChildren();fillPoster(item,bg);}}}
 function shelfCard(item,{date,progress}){
   const col=document.createElement('div');col.className='shelf-item';
   const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
@@ -130,7 +130,8 @@ function shelfCard(item,{date,progress}){
   const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=shelfSubtitle(item);
   text.append(h,sub);card.append(bg,thumb,text);
   if(progress!=null){const p=document.createElement('span');p.className='shelf-progress';p.style.setProperty('--p',Math.min(100,progress*100).toFixed(1)+'%');card.append(p);}
-  card.addEventListener('click',()=>play(item));
+  card._item=item;card.addEventListener('click',()=>{if(Date.now()<pvNoClick)return;play(item);});
+  if(item.driveItem)attachPreview(card,bg,item,{fromResume:true});
   if(item.driveItem)card.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,card,e.clientX,e.clientY);});
   col.append(tl,card);return col;}
 function shelfRow(title,list,opts){
@@ -178,7 +179,8 @@ function loopRow(row,start=0){
   if(setW<=row.clientWidth+1){row.loopN=0;row.scrollLeft=start;row.parentElement?.classList.add('static');dragRow(row);return;}
   for(const copy of [0,1])for(const it of items){const c=it.cloneNode(true);c.setAttribute('aria-hidden','true');c.classList.add('clone');
     const src=it.querySelector('.shelf-card'),dst=c.querySelector('.shelf-card');dst.tabIndex=-1;
-    dst.addEventListener('click',e=>{e.preventDefault();src.click();});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
+    dst.addEventListener('click',e=>{e.preventDefault();if(Date.now()<pvNoClick)return;src.click();});
+    if(src._item?.driveItem)attachPreview(dst,dst.querySelector('.shelf-bg'),src._item,{fromResume:true});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
     row.append(c);}
   // Live image elements are not copied by cloneNode's state, so mirror the original's images once they settle.
   const mirror=()=>{const n=items.length;[...row.children].forEach((c,i)=>{if(i<n)return;const o=items[i%n];
@@ -345,15 +347,17 @@ async function previewUrl(file){const hit=pvUrls.get(file.id);if(hit&&Date.now()
 function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);clearTimeout(p.seekT);
   if(p.video){p.video.pause();p.video.removeAttribute('src');p.video.load();p.video.remove();}
   p.bar?.remove();p.card.classList.remove('previewing');}
-function attachPreview(card,poster,item){if(!canPreview)return;
+function attachPreview(card,poster,item,{fromResume=false}={}){if(!canPreview)return;
   card.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;if(pv?.card===card)return;stopPreview();
-    const p=pv={card,item,timer:0,video:null,bar:null,drag:false};
+    const p=pv={card,item,timer:0,video:null,bar:null,drag:false,start:fromResume?(savedPos(item.driveItem.id)?.t||0):0};
     // Ask OneDrive for the link right away, during the 0.5 s wait, not after it.
     p.url=previewUrl(item.driveItem).catch(()=>'');p.timer=setTimeout(()=>startPreview(p,poster),500);});
   card.addEventListener('pointerleave',()=>{if(pv?.card===card&&!pv.drag)stopPreview();});}
 async function startPreview(p,poster){
   const url=await p.url;if(pv!==p||!url)return;
   const v=document.createElement('video');v.className='pv-video';v.muted=true;v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
+  // Continue Watching previews start where you stopped; the wall starts at the beginning.
+  if(p.start>0)v.addEventListener('loadedmetadata',()=>{try{v.currentTime=p.start;}catch{}},{once:true});
   v.addEventListener('playing',()=>v.classList.add('on'),{once:true});
   v.addEventListener('error',()=>{if(pv===p)stopPreview();});
   // Bar: a thin floating line inset from the edges, inside a taller invisible hit zone; a round knob at the

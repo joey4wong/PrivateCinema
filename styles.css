@@ -381,3 +381,7 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .pv-time{position:absolute;bottom:20px;transform:translateX(-50%);padding:3px 7px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
 .pv-bar:hover .pv-time,.pv-bar.drag .pv-time{opacity:1}
 .card.previewing .poster::after,.card.previewing .fav-badge{opacity:0}
+/* Continue Watching cards while previewing: only the video and the bar; the small cover, text, shade and resume line step aside. */
+.shelf-card.previewing .shelf-thumb,.shelf-card.previewing .shelf-text,.shelf-card.previewing .shelf-progress{opacity:0;transition:opacity .2s}
+.shelf-card.previewing::after{opacity:0;transition:opacity .2s}
+.shelf-card .pv-bar{left:5%;right:5%;bottom:6%}
