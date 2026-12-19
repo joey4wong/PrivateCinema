@@ -673,7 +673,8 @@ function openMenu(item,wrap,x,y){closeMenu();wrap.classList.add('menu-on');
     b.addEventListener('click',e=>{e.stopPropagation();closeMenu();fn();});m.append(b);};
   const fav=favs.has(item.driveItem.id);
   add(fav?HEART:HEART_O,fav?'Remove from favorites':'Add to favorites','',()=>toggleFav(item));
-  if(savedPos(item.driveItem.id))add(CLEAR,'Remove from Continue Watching','',()=>forgetPos(item.driveItem.id));
+  // Only on the Continue Watching row itself, not on the wall.
+  if(wrap.classList.contains('shelf-card')&&savedPos(item.driveItem.id))add(CLEAR,'Remove from Continue Watching','',()=>forgetPos(item.driveItem.id));
   add(DOWNLOAD,'Download','',()=>downloadVideo(item));
   add(TRASH,'Delete','danger',()=>removeVideo(item));
   document.body.append(m);menuEl=m;menuY=window.scrollY;
