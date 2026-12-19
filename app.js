@@ -348,10 +348,11 @@ function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);cl
 function attachPreview(card,poster,item){if(!canPreview)return;
   card.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;if(pv?.card===card)return;stopPreview();
     const p=pv={card,item,timer:0,video:null,bar:null,drag:false};
-    p.timer=setTimeout(()=>startPreview(p,poster),500);});
+    // Ask OneDrive for the link right away, during the 0.5 s wait, not after it.
+    p.url=previewUrl(item.driveItem).catch(()=>'');p.timer=setTimeout(()=>startPreview(p,poster),500);});
   card.addEventListener('pointerleave',()=>{if(pv?.card===card&&!pv.drag)stopPreview();});}
-async function startPreview(p,poster){const file=p.item.driveItem;
-  const url=await previewUrl(file);if(pv!==p||!url)return;
+async function startPreview(p,poster){
+  const url=await p.url;if(pv!==p||!url)return;
   const v=document.createElement('video');v.className='pv-video';v.muted=true;v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
   v.addEventListener('playing',()=>v.classList.add('on'),{once:true});
   v.addEventListener('error',()=>{if(pv===p)stopPreview();});
