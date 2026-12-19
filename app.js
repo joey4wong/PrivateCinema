@@ -74,7 +74,7 @@ function fillPoster(item,poster){poster.append(fallback());
   }else if(cardCover(item)){showCover(item,poster);
   }else if(item.poster){remoteImg(item,poster);}}
 function render(){
-  clearTimeout(renderTimer);renderTimer=0;
+  stopPreview();clearTimeout(renderTimer);renderTimer=0;
   const focusId=document.activeElement?.closest?.('#grid .card-wrap')?.dataset.id;
   tidyJavNames();
   const q=search.value.trim().toLocaleLowerCase();const shown=sortItems(entries.filter(x=>matchesQuery(x,q)&&matchesFilter(x)&&(!favOnly||favs.has(x.driveItem?.id))));updateTools();
@@ -84,7 +84,7 @@ function render(){
     const card=document.createElement('button');card.className='card';card.type='button';card.setAttribute('aria-label',`Play ${item.title}`);
     const poster=document.createElement('div');poster.className='poster';fillPoster(item,poster);
     const title=document.createElement('div');title.className='card-title';const tt=document.createElement('span');tt.className='tt';tt.textContent=item.title;title.append(tt);marquee(card,title,tt);
-    card.append(poster,title);if(item.driveItem)paintResume(card,item.driveItem.id);card.addEventListener('click',()=>play(item));wrap.append(card,metaLine(item));
+    card.append(poster,title);if(item.driveItem){paintResume(card,item.driveItem.id);attachPreview(card,poster,item);}card.addEventListener('click',()=>{if(Date.now()<pvNoClick)return;play(item);});wrap.append(card,metaLine(item));
     if(item.driveItem){if(favs.has(item.driveItem.id)){const h=document.createElement('span');h.className='fav-badge';h.title='Favorite';h.innerHTML=HEART;poster.append(h);}
       wrap.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,wrap,e.clientX,e.clientY);});
       let press=null,sx=0,sy=0;
@@ -263,6 +263,7 @@ function addVolume(video){
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 async function play(item){
+  stopPreview();
   const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
@@ -330,6 +331,52 @@ document.addEventListener('keydown',e=>{
   store.set(RATE_KEY,r);player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>player?.__savePos?.());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)player?.__savePos?.();});
+// ---- Hover preview on the wall (desktop only) ----
+// Rest the pointer on a cover for 0.5 s: the original file plays muted from the start, straight from OneDrive.
+// A thin bar along the bottom of the cover can be clicked or dragged to jump. Inside the bar nothing opens
+// the player; while the button is held the drag keeps going even outside the cover. Leaving the cover (not
+// dragging) stops the preview and drops the connection, so nothing keeps downloading.
+const canPreview=matchMedia('(hover:hover) and (pointer:fine)').matches;
+let pv=null,pvNoClick=0;const pvUrls=new Map();
+async function previewUrl(file){const hit=pvUrls.get(file.id);if(hit&&Date.now()-hit.at<30*60*1000)return hit.url;
+  let url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
+  if(!url)url=downloadUrl(driveItems.find(x=>x.id===file.id)||file);
+  if(url)pvUrls.set(file.id,{url,at:Date.now()});return url;}
+function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);clearTimeout(p.seekT);
+  if(p.video){p.video.pause();p.video.removeAttribute('src');p.video.load();p.video.remove();}
+  p.bar?.remove();p.card.classList.remove('previewing');}
+function attachPreview(card,poster,item){if(!canPreview)return;
+  card.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;if(pv?.card===card)return;stopPreview();
+    const p=pv={card,item,timer:0,video:null,bar:null,drag:false};
+    p.timer=setTimeout(()=>startPreview(p,poster),500);});
+  card.addEventListener('pointerleave',()=>{if(pv?.card===card&&!pv.drag)stopPreview();});}
+async function startPreview(p,poster){const file=p.item.driveItem;
+  const url=await previewUrl(file);if(pv!==p||!url)return;
+  const v=document.createElement('video');v.className='pv-video';v.muted=true;v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
+  v.addEventListener('playing',()=>v.classList.add('on'),{once:true});
+  v.addEventListener('error',()=>{if(pv===p)stopPreview();});
+  // Bar: a 16 px hit zone with a 4 px line (8 px while pointed at), a white fill and a time label.
+  const bar=document.createElement('div');bar.className='pv-bar';bar.innerHTML='<div class="pv-track"><div class="pv-fill"></div></div><span class="pv-time"></span>';
+  const fill=bar.querySelector('.pv-fill'),label=bar.querySelector('.pv-time');
+  const dur=()=>Number.isFinite(v.duration)&&v.duration>0?v.duration:metaOf(p.item).duration||0;
+  const at=x=>{const r=bar.getBoundingClientRect();return Math.min(1,Math.max(0,(x-r.left)/r.width));};
+  const show=(f,x)=>{const r=bar.getBoundingClientRect();label.textContent=dur()?clock(f*dur()):'';label.style.left=Math.min(r.width-24,Math.max(24,x-r.left))+'px';};
+  const paint=f=>fill.style.width=(f*100).toFixed(2)+'%';
+  const seek=f=>{const d=dur();if(d)try{v.currentTime=f*d;}catch{}};
+  v.addEventListener('timeupdate',()=>{if(!p.drag&&dur())paint(v.currentTime/dur());});
+  // Clicks and presses in the bar never reach the card (which would open the player).
+  for(const t of ['click','dblclick','mousedown','mouseup'])bar.addEventListener(t,e=>{e.preventDefault();e.stopPropagation();});
+  bar.addEventListener('pointermove',e=>{const f=at(e.clientX);show(f,e.clientX);
+    if(p.drag){paint(f);clearTimeout(p.seekT);p.seekT=setTimeout(()=>seek(f),150);}});
+  bar.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();
+    p.drag=true;bar.classList.add('drag');bar.setPointerCapture(e.pointerId);const f=at(e.clientX);paint(f);show(f,e.clientX);});
+  const end=e=>{if(!p.drag)return;p.drag=false;bar.classList.remove('drag');pvNoClick=Date.now()+400;clearTimeout(p.seekT);
+    seek(at(e.clientX));try{bar.releasePointerCapture(e.pointerId);}catch{}
+    // Released outside the cover: the preview ends, as if the pointer had left.
+    if(!p.card.matches(':hover'))setTimeout(()=>{if(pv===p)stopPreview();},0);};
+  bar.addEventListener('pointerup',end);bar.addEventListener('pointercancel',end);
+  p.video=v;p.bar=bar;p.card.classList.add('previewing');poster.append(v,bar);
+  v.src=url;v.play().catch(()=>{});}
 // ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----
 const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matches persist across visits (localStorage). Key includes id, size and name, so renames re-match.
