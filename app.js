@@ -106,8 +106,7 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 function dayLabel(d,relative){if(!(d instanceof Date)||isNaN(d))return '';const now=new Date();
   if(relative){const day=x=>Math.floor((x-new Date(x).getTimezoneOffset()*6e4)/864e5);const diff=day(now)-day(d);if(diff===0)return 'Today';if(diff===1)return 'Yesterday';}
   return MONTHS[d.getMonth()]+' '+d.getDate()+(d.getFullYear()===now.getFullYear()?'':', '+d.getFullYear());}
-const mins=s=>{s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?(m?h+'h '+m+'m':h+'h'):m+'m';};
-function shelfCard(item,{date,chip,progress}){
+function shelfCard(item,{date,progress}){
   const col=document.createElement('div');col.className='shelf-item';
   const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
   const card=document.createElement('button');card.type='button';card.className='shelf-card';card.setAttribute('aria-label','Play '+item.title);card.dataset.id=item.id;
@@ -121,7 +120,6 @@ function shelfCard(item,{date,chip,progress}){
   const h=document.createElement('div');h.className='shelf-title';h.textContent=item.title;
   const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=[m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');
   text.append(h,sub);card.append(bg,thumb,text);
-  if(chip){const c=document.createElement('span');c.className='shelf-chip';c.textContent=chip;card.append(c);}
   if(progress!=null){const p=document.createElement('span');p.className='shelf-progress';p.style.setProperty('--p',Math.min(100,progress*100).toFixed(1)+'%');card.append(p);}
   card.addEventListener('click',()=>play(item));
   if(item.driveItem)card.addEventListener('contextmenu',e=>{e.preventDefault();openMenu(item,card,e.clientX,e.clientY);});
@@ -154,7 +152,7 @@ function renderShelves(q=search.value.trim()){
   const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');const w=loopWidth(row);scroll[r.dataset.shelf]=w?(row.scrollLeft%w):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
-    return {date:dayLabel(new Date(p.at),true),chip:d?mins(d-p.t)+' left':'',progress:d?p.t/d:null};}));
+    return {date:dayLabel(new Date(p.at),true),progress:d?p.t/d:null};}));
   const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
   shelves.replaceChildren(...parts);
   for(const r of shelves.querySelectorAll('.shelf'))loopRow(r.querySelector('.shelf-row'),scroll[r.dataset.shelf]||0);}
