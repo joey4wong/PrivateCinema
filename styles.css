@@ -368,13 +368,16 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .shelf-nav svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .shelf-nav:hover{background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.05) 45%,rgba(255,255,255,.1))}
 
-/* Hover preview on wall covers: muted video over the cover, a thin draggable bar at the bottom. */
+/* Hover preview on wall covers: muted video over the cover; a thin floating bar (inset, rounded) with a
+   round knob that appears while the pointer is on the bar. The hit zone is taller than the line. */
 .pv-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;transition:opacity .25s;z-index:1;pointer-events:none}
 .pv-video.on{opacity:1}
-.pv-bar{position:absolute;left:0;right:0;bottom:0;height:16px;z-index:4;display:flex;align-items:flex-end;cursor:pointer;touch-action:none}
-.pv-track{position:relative;width:100%;height:4px;background:rgba(255,255,255,.3);transition:height .15s}
-.pv-bar:hover .pv-track,.pv-bar.drag .pv-track{height:8px}
-.pv-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#fff}
-.pv-time{position:absolute;bottom:16px;transform:translateX(-50%);padding:3px 7px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
+.pv-bar{position:absolute;left:14px;right:14px;bottom:8px;height:20px;z-index:4;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.pv-track{position:relative;width:100%;height:3px;border-radius:2px;background:rgba(255,255,255,.32);box-shadow:0 1px 4px rgba(0,0,0,.55)}
+.pv-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:#fff}
+.pv-knob{position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.55);transform:scale(0);transition:transform .15s}
+.pv-bar:hover .pv-knob,.pv-bar.drag .pv-knob{transform:scale(1)}
+.pv-bar.drag .pv-knob{transform:scale(1.12)}
+.pv-time{position:absolute;bottom:20px;transform:translateX(-50%);padding:3px 7px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
 .pv-bar:hover .pv-time,.pv-bar.drag .pv-time{opacity:1}
 .card.previewing .poster::after,.card.previewing .fav-badge{opacity:0}

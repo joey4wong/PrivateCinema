@@ -356,8 +356,9 @@ async function startPreview(p,poster){
   const v=document.createElement('video');v.className='pv-video';v.muted=true;v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
   v.addEventListener('playing',()=>v.classList.add('on'),{once:true});
   v.addEventListener('error',()=>{if(pv===p)stopPreview();});
-  // Bar: a 16 px hit zone with a 4 px line (8 px while pointed at), a white fill and a time label.
-  const bar=document.createElement('div');bar.className='pv-bar';bar.innerHTML='<div class="pv-track"><div class="pv-fill"></div></div><span class="pv-time"></span>';
+  // Bar: a thin floating line inset from the edges, inside a taller invisible hit zone; a round knob at the
+  // current position shows while the pointer is on the bar or dragging, with a time label.
+  const bar=document.createElement('div');bar.className='pv-bar';bar.innerHTML='<div class="pv-track"><div class="pv-fill"><i class="pv-knob"></i></div></div><span class="pv-time"></span>';
   const fill=bar.querySelector('.pv-fill'),label=bar.querySelector('.pv-time');
   const dur=()=>Number.isFinite(v.duration)&&v.duration>0?v.duration:metaOf(p.item).duration||0;
   const at=x=>{const r=bar.getBoundingClientRect();return Math.min(1,Math.max(0,(x-r.left)/r.width));};
