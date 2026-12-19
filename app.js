@@ -106,11 +106,20 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 function dayLabel(d,relative){if(!(d instanceof Date)||isNaN(d))return '';const now=new Date();
   if(relative){const day=x=>Math.floor((x-new Date(x).getTimezoneOffset()*6e4)/864e5);const diff=day(now)-day(d);if(diff===0)return 'Today';if(diff===1)return 'Yesterday';}
   return MONTHS[d.getMonth()]+' '+d.getDate()+(d.getFullYear()===now.getFullYear()?'':', '+d.getFullYear());}
+const coverSig=item=>[item.posterKind,item.poster,cardCover(item)?.key||'',item.scene?.jacket?1:0].join('|');
+function shelfSubtitle(item){const m=metaOf(item);return [m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');}
+function patchShelves(list){const byId=new Map(list.map(x=>[x.id,x]));
+  for(const card of shelves.querySelectorAll('.shelf-card')){const item=byId.get(card.dataset.id);if(!item)continue;
+    const t=card.querySelector('.shelf-title'),s=card.querySelector('.shelf-sub'),sub=shelfSubtitle(item);
+    if(t.textContent!==item.title){t.textContent=item.title;card.setAttribute('aria-label','Play '+item.title);}
+    if(s.textContent!==sub)s.textContent=sub;
+    // Covers: only the original card reloads; its clones copy it (see loopRow).
+    if(!card.closest('.clone')&&card.dataset.cover!==coverSig(item)){card.dataset.cover=coverSig(item);const bg=card.querySelector('.shelf-bg');bg.replaceChildren();fillPoster(item,bg);}}}
 function shelfCard(item,{date,progress}){
   const col=document.createElement('div');col.className='shelf-item';
   const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
   const card=document.createElement('button');card.type='button';card.className='shelf-card';card.setAttribute('aria-label','Play '+item.title);card.dataset.id=item.id;
-  const bg=document.createElement('div');bg.className='poster shelf-bg';fillPoster(item,bg);
+  const bg=document.createElement('div');bg.className='poster shelf-bg';fillPoster(item,bg);card.dataset.cover=coverSig(item);
   const thumb=document.createElement('img');thumb.className='shelf-thumb';thumb.alt='';thumb.hidden=true;thumb.onerror=()=>{thumb.hidden=true;};thumb.onload=()=>{thumb.hidden=false;};
   // The small cover mirrors whatever image the backdrop ends up with (cache, fanart, official, thumbnail).
   const sync=()=>{const img=bg.querySelector('img');const src=img?.currentSrc||img?.src||'';if(!src)thumb.hidden=true;else if(thumb.src!==src){thumb.hidden=true;thumb.src=src;}
@@ -118,7 +127,7 @@ function shelfCard(item,{date,progress}){
   new MutationObserver(sync).observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});bg.addEventListener('load',sync,true);sync();
   const m=metaOf(item),text=document.createElement('div');text.className='shelf-text';
   const h=document.createElement('div');h.className='shelf-title';h.textContent=item.title;
-  const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=[m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');
+  const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=shelfSubtitle(item);
   text.append(h,sub);card.append(bg,thumb,text);
   if(progress!=null){const p=document.createElement('span');p.className='shelf-progress';p.style.setProperty('--p',Math.min(100,progress*100).toFixed(1)+'%');card.append(p);}
   card.addEventListener('click',()=>play(item));
@@ -147,8 +156,10 @@ function renderShelves(q=search.value.trim()){
   if(!on){shelves.hidden=true;return;}
   const pos=positions(),withFile=entries.filter(x=>x.driveItem);
   const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
-  const sig=JSON.stringify(cont.map(x=>[x.id,x.title,x.poster,pos[x.driveItem.id].t]));
-  shelves.hidden=!cont.length;if(sig===shelfSig)return;shelfSig=sig;
+  // Rebuild only when the set of videos or their resume points change. Titles and covers that arrive
+  // while matching finishes are patched into the existing cards, so the row doesn't jump.
+  const sig=JSON.stringify(cont.map(x=>[x.id,pos[x.driveItem.id].t]));
+  shelves.hidden=!cont.length;if(sig===shelfSig){patchShelves(cont);return;}shelfSig=sig;
   const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');const w=loopWidth(row);scroll[r.dataset.shelf]=w?(row.scrollLeft%w):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
@@ -587,6 +598,10 @@ async function init(){let pending=null;
 }
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+// Drop a video from Continue Watching: its resume point is forgotten, so it starts from the beginning next time.
+function forgetPos(id){const all=positions();if(!all[id])return;delete all[id];store.set(POS_KEY,all);
+  const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);renderShelves();}
 const DOWNLOAD='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // ---- Download the original file from OneDrive. Its download URL answers with Content-Disposition: attachment
 // and the real filename, so the browser saves it with its own download manager and the page stays put. ----
@@ -658,6 +673,7 @@ function openMenu(item,wrap,x,y){closeMenu();wrap.classList.add('menu-on');
     b.addEventListener('click',e=>{e.stopPropagation();closeMenu();fn();});m.append(b);};
   const fav=favs.has(item.driveItem.id);
   add(fav?HEART:HEART_O,fav?'Remove from favorites':'Add to favorites','',()=>toggleFav(item));
+  if(savedPos(item.driveItem.id))add(CLEAR,'Remove from Continue Watching','',()=>forgetPos(item.driveItem.id));
   add(DOWNLOAD,'Download','',()=>downloadVideo(item));
   add(TRASH,'Delete','danger',()=>removeVideo(item));
   document.body.append(m);menuEl=m;menuY=window.scrollY;
