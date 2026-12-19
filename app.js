@@ -145,7 +145,10 @@ function shelfRow(title,list,opts){
   for(const dir of [-1,1]){const b=document.createElement('button');b.type='button';b.className='shelf-nav '+(dir<0?'prev':'next');b.setAttribute('aria-label',dir<0?'Previous':'Next');
     b.innerHTML=`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${dir<0?'M15 5.5 8.5 12 15 18.5':'M9 5.5 15.5 12 9 18.5'}" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     b.addEventListener('click',e=>{e.stopPropagation();stepRow(row,dir);});track.append(b);}
-  sec.append(head,track);return sec;}
+  // Keep the arrows on the vertical centre of the cards (measured, so row padding or label size can change freely).
+  const placeNav=()=>{const c=row.querySelector('.shelf-card');if(c&&c.offsetHeight)track.style.setProperty('--nav-y',(c.offsetTop+c.offsetHeight/2)+'px');};
+  if('ResizeObserver' in window)new ResizeObserver(placeNav).observe(row);
+  sec.append(head,track);requestAnimationFrame(placeNav);return sec;}
 // One click moves by the cards that fit on screen (at least one). On a looping row the position is first
 // moved by one full set when needed (it looks identical), so the smooth scroll never has to be corrected midway.
 function stepRow(row,dir){const it=row.children[0]?.getBoundingClientRect().width||0;if(!it)return;
