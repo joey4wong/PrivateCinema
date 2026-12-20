@@ -18,11 +18,13 @@ async function get(url,retry=true){const r=await fetch(url,{headers:{Authorizati
 export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
 // OneDrive may expose a zero-byte placeholder during an upload. Wait for a nonzero,
 // committed file that has stayed unchanged for 10 minutes before showing it.
+// A rename (Vixen AutoNamer) also bumps lastModifiedDateTime; a committed file that was created
+// more than 30 minutes ago is an old upload, so it stays on the wall instead of vanishing for 10 minutes.
 export const isReadyVideo=(item,now=Date.now())=>{
   const hashes=item?.file?.hashes||{};
   if(!item?.file||!isVideoName(item.name)||!(Number(item.size)>0)||!(hashes.quickXorHash||hashes.sha256Hash||hashes.sha1Hash))return false;
-  const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||'');
-  return Number.isFinite(changed)&&now-changed>=10*60*1000;
+  const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||''),created=Date.parse(item.createdDateTime||'');
+  return (Number.isFinite(changed)&&now-changed>=10*60*1000)||(Number.isFinite(created)&&now-created>=30*60*1000);
 };
 export async function listShare(link){
   if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');

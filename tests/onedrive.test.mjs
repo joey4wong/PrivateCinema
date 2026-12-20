@@ -16,6 +16,10 @@ test('video is hidden until a nonzero upload has been quiet for 10 minutes',asyn
   assert.equal(isReadyVideo({...item,lastModifiedDateTime:'2026-12-16T14:55:00Z'},now),false);
   assert.equal(isReadyVideo({...item,name:'new.mp4.part'},now),false);
   assert.equal(isReadyVideo({...item,lastModifiedDateTime:undefined,createdDateTime:undefined},now),false);
+  // Renamed long after upload: shown right away. A fresh upload still waits.
+  assert.equal(isReadyVideo({...item,createdDateTime:'2026-12-16T13:00:00Z',lastModifiedDateTime:'2026-12-16T14:58:00Z'},now),true);
+  assert.equal(isReadyVideo({...item,createdDateTime:'2026-12-16T14:40:00Z',lastModifiedDateTime:'2026-12-16T14:58:00Z'},now),false);
+  assert.equal(isReadyVideo({...item,file:{},createdDateTime:'2026-12-16T13:00:00Z'},now),false);
 });
 test('fanart pairs with its own video only, per folder',async()=>{
   const {artKey}=await import('../onedrive.mjs');

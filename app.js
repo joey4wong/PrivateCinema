@@ -1,13 +1,27 @@
-import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=19';
-import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,isVideoName,isReadyVideo} from './onedrive.mjs?v=30';
-import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=1';
-import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=19';
-import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=37';
-import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=5';
-import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions,ownerDownloadUrl} from './msauth.mjs?v=25';
+import {decryptCatalog,decryptImage,decryptWithKey} from './crypto.mjs?v=82cc1b27';
+import {listShare,artKey,thumbnail,imageKey,downloadUrl,durationSeconds,isVideoName,isReadyVideo} from './onedrive.mjs?v=14c1e149';
+import {coverNow,coverUrl,pruneCovers} from './covercache.mjs?v=6c5e217d';
+import {allowedUrl,posterCandidates,dayLabel,clock,prettyLabel,fmtSize,nextPositions} from './lib.mjs?v=0b15e4f5';
+import {findScene,makeClient,parseFilename,seconds} from './vmg.mjs?v=dad81894';
+import {findTpdbScene,makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=dda7e0db';
+import {findJavScene,detectJav,parseNamed} from './jav.mjs?v=412fd371';
+import {signIn,signOut,finishSignIn,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions,ownerDownloadUrl} from './msauth.mjs?v=8df3458a';
 const $ = id => document.getElementById(id);
+// Errors that the page handles quietly are logged to the console with ?debug=1 in the address.
+const DEBUG=new URLSearchParams(location.search).has('debug');
+const debug=(...a)=>{if(DEBUG)console.warn('[pc]',...a);};
+// Shared helpers: the drive a file lives in, the signed-in owner's download link, a key press while typing,
+// full screen of the whole player box, and the listing refresh needed when a saved item has no download URL.
+const driveIdOf=file=>file.parentReference?.driveId||String(file.id).split('!')[0];
+const ownerUrl=file=>ownerDownloadUrl(driveIdOf(file),file.id);
+const typing=t=>t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||!!t?.isContentEditable;
+const toggleFullscreen=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});};
+async function withDownloadUrl(file){if(downloadUrl(file))return file;
+  try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch(e){debug('listing refresh',e);}
+  return driveItems.find(x=>x.id===file.id)||file;}
+function newVideo(){const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';return el;}
 const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false,matchStatus='';
+let current=null,deleted=new Set(),lastLoad=0,listing=null,entries=[],coverKey=null,posterUrls=[],player=null,loadVersion=0,shareLink='',driveItems=[],metadataConnected=false;
 const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
@@ -20,23 +34,18 @@ async function javSearch(params){const key=tpdbKey();if(!key)return [];
   if(!r.ok)throw new Error(`ThePornDB HTTP ${r.status}`);const j=await r.json();return Array.isArray(j.data)?j.data:[];}
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const sample={id:'demo',title:'Playback demo',subtitle:'Sample video · no personal media',poster:'',video:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'};
-const allowedUrl=value=>{if(typeof value!=='string'||!value)return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
 const norm=value=>String(value||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
 function titleFromFile(name){return String(name||'').replace(/\.(mp4|m4v|mkv|mov|webm|avi)$/i,'').replace(/[._]+/g,' ').replace(/\s+/g,' ').trim();}
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
 }
-// A poster that is not landscape (e.g. a square ThePornDB canvas with the still padded in white) is swapped for the next candidate.
-function posterCandidates(item){const p=item.poster||'',list=[...(item.altPosters||[]),...(item.scene?.posterAlt||[])];
-  const m=/^(https:\/\/cdn\.theporndb\.net\/.+\/background)\/c\/(bg-.+)-large\.(jpe?g|png|webp)$/i.exec(p);if(m)list.push(`${m[1]}/${m[2]}.${m[3]}`);
-  if(item.fallback?.poster)list.push(item.fallback.poster);return [...new Set(list.map(allowedUrl).filter(u=>u&&u!==allowedUrl(p)))];}
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
   img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next)img.src=next;}
-// Long card titles scroll while the pointer is on the card (ping-pong, pause at each end).
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
+// Long card titles scroll while the pointer is on the card (ping-pong, pause at each end).
 function marquee(card,box,text){
   card.addEventListener('pointerenter',()=>{const d=text.scrollWidth-box.clientWidth;if(d<=2)return;
     box.style.setProperty('--d',`-${d+6}px`);box.style.setProperty('--t',`${Math.max(3,(d+6)/32+2)}s`);box.classList.add('roll');});
@@ -45,8 +54,7 @@ function marquee(card,box,text){
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
 // Remote card image (scene poster from a studio/JAV site, or OneDrive's own video thumbnail) with fallbacks.
 function remoteImg(item,poster){const img=document.createElement('img');img.alt='';
-  // Shelf originals sit off-screen in the looped row (only clones are visible), so a lazy image there never loads,
-  // never errors, and never moves on to the next cover candidate; the clones then copy a dead first URL. Load it now.
+  // Shelf cards load right away: the looped row scrolls sideways, and a lazy image there can stay blank until it settles.
   img.loading=poster.classList.contains('shelf-bg')?'eager':'lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
       if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
       img.onerror=()=>{// OneDrive answers bursts with HTTP 429: wait and retry the same image twice before giving up on it.
@@ -104,11 +112,7 @@ function render(){
 }
 // ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
-const shelves=$('shelves');let shelfSig='';
-const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function dayLabel(d,relative){if(!(d instanceof Date)||isNaN(d))return '';const now=new Date();
-  if(relative){const day=x=>Math.floor((x-new Date(x).getTimezoneOffset()*6e4)/864e5);const diff=day(now)-day(d);if(diff===0)return 'Today';if(diff===1)return 'Yesterday';}
-  return MONTHS[d.getMonth()]+' '+d.getDate()+(d.getFullYear()===now.getFullYear()?'':', '+d.getFullYear());}
+const shelves=$('shelves');let shelfSig='',shelfObservers=[];
 const coverSig=item=>[item.posterKind,item.poster,cardCover(item)?.key||'',item.scene?.jacket?1:0].join('|');
 function shelfSubtitle(item){const m=metaOf(item);return [m.code,m.performers.slice(0,3).join(', '),m.label].filter(Boolean).join(' · ');}
 function patchShelves(list){const byId=new Map(list.map(x=>[x.id,x]));
@@ -116,8 +120,8 @@ function patchShelves(list){const byId=new Map(list.map(x=>[x.id,x]));
     const t=card.querySelector('.shelf-title'),s=card.querySelector('.shelf-sub'),sub=shelfSubtitle(item);
     if(t.textContent!==item.title){t.textContent=item.title;card.setAttribute('aria-label','Play '+item.title);}
     if(s.textContent!==sub)s.textContent=sub;
-    // Covers: only the original card reloads; its clones copy it (see loopRow).
-    if(!card.closest('.clone')&&!card.classList.contains('previewing')&&card.dataset.cover!==coverSig(item)){card.dataset.cover=coverSig(item);const bg=card.querySelector('.shelf-bg');bg.replaceChildren();fillPoster(item,bg);}}}
+    // Covers: every copy of a card (see loopRow) loads and falls back on its own.
+    if(!card.classList.contains('previewing')&&card.dataset.cover!==coverSig(item)){card.dataset.cover=coverSig(item);const bg=card.querySelector('.shelf-bg');bg.replaceChildren();fillPoster(item,bg);}}}
 function shelfCard(item,{date,progress}){
   const col=document.createElement('div');col.className='shelf-item';
   const tl=document.createElement('div');tl.className='tl';tl.innerHTML='<i></i><span></span><b></b>';tl.querySelector('span').textContent=date||'';
@@ -127,7 +131,7 @@ function shelfCard(item,{date,progress}){
   // The small cover mirrors whatever image the backdrop ends up with (cache, fanart, official, thumbnail).
   const sync=()=>{const img=bg.querySelector('img');const src=img?.currentSrc||img?.src||'';if(!src)thumb.hidden=true;else if(thumb.src!==src){thumb.hidden=true;thumb.src=src;}
     const jacket=!!img?.classList.contains('jacket');card.classList.toggle('is-jacket',jacket);};
-  new MutationObserver(sync).observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});bg.addEventListener('load',sync,true);sync();
+  {const mo=new MutationObserver(sync);mo.observe(bg,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});shelfObservers.push(mo);}bg.addEventListener('load',sync,true);sync();
   const m=metaOf(item),text=document.createElement('div');text.className='shelf-text';
   const h=document.createElement('div');h.className='shelf-title';h.textContent=item.title;
   const sub=document.createElement('div');sub.className='shelf-sub';sub.textContent=shelfSubtitle(item);
@@ -142,7 +146,7 @@ function shelfRow(title,list,opts){
   const head=document.createElement('h2');head.className='shelf-h';
   head.textContent=title;
   const row=document.createElement('div');row.className='shelf-row';
-  for(const x of list)row.append(shelfCard(x,opts(x)));
+  for(const x of list)row.append(shelfCard(x,opts(x)));row._list=list;row._opts=opts;
   // Arrow buttons on both edges (shown while the pointer is over the row), so the row moves without dragging.
   const track=document.createElement('div');track.className='shelf-track';track.append(row);
   for(const dir of [-1,1]){const b=document.createElement('button');b.type='button';b.className='shelf-nav '+(dir<0?'prev':'next');b.setAttribute('aria-label',dir<0?'Previous':'Next');
@@ -150,7 +154,7 @@ function shelfRow(title,list,opts){
     b.addEventListener('click',e=>{e.stopPropagation();stepRow(row,dir);});track.append(b);}
   // Keep the arrows on the vertical centre of the cards (measured, so row padding or label size can change freely).
   const placeNav=()=>{const c=row.querySelector('.shelf-card');if(c&&c.offsetHeight)track.style.setProperty('--nav-y',(c.offsetTop+c.offsetHeight/2)+'px');};
-  if('ResizeObserver' in window)new ResizeObserver(placeNav).observe(row);
+  if('ResizeObserver' in window){const ro=new ResizeObserver(placeNav);ro.observe(row);shelfObservers.push(ro);}
   sec.append(head,track);requestAnimationFrame(placeNav);return sec;}
 // One click moves by the cards that fit on screen (at least one). On a looping row the position is first
 // moved by one full set when needed (it looks identical), so the smooth scroll never has to be corrected midway.
@@ -172,10 +176,11 @@ function renderShelves(q=search.value.trim()){
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
     return {date:dayLabel(new Date(p.at),true),progress:d?p.t/d:null};}));
   const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
+  for(const o of shelfObservers)o.disconnect();shelfObservers=[];
   shelves.replaceChildren(...parts);
   for(const r of shelves.querySelectorAll('.shelf'))loopRow(r.querySelector('.shelf-row'),scroll[r.dataset.shelf]||0);}
 // Endless row: the cards are laid out three times and the scroll position is moved by one full set
-// whenever it drifts out of the middle copy, so swiping right never reaches an end. No arrows.
+// whenever it drifts out of the middle copy, so swiping right never reaches an end.
 // Rows narrower than the screen stay as they are.
 const itemW=row=>row.children[0]?.getBoundingClientRect().width||0;
 const loopWidth=row=>row.loopN?row.loopN*itemW(row):0;
@@ -183,21 +188,10 @@ function loopRow(row,start=0){
   const items=[...row.children];if(!items.length)return;
   const setW=items.length*items[0].getBoundingClientRect().width;
   if(setW<=row.clientWidth+1){row.loopN=0;row.scrollLeft=start;row.parentElement?.classList.add('static');dragRow(row);return;}
-  for(const copy of [0,1])for(const it of items){const c=it.cloneNode(true);c.setAttribute('aria-hidden','true');c.classList.add('clone');
-    const src=it.querySelector('.shelf-card'),dst=c.querySelector('.shelf-card');dst.tabIndex=-1;
-    dst.addEventListener('click',e=>{e.preventDefault();if(Date.now()<pvNoClick)return;src.click();});
-    if(src._item?.driveItem)attachPreview(dst,dst.querySelector('.shelf-bg'),src._item,{fromResume:true});dst.addEventListener('contextmenu',e=>{e.preventDefault();src.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));});
-    row.append(c);}
-  // Live image elements are not copied by cloneNode's state, so mirror the original's images once they settle.
-  const mirror=()=>{const n=items.length;[...row.children].forEach((c,i)=>{if(i<n)return;const o=items[i%n];
-    const oi=o.querySelectorAll('img'),ci=c.querySelectorAll('img');
-    if(oi.length!==ci.length||[...oi].some((x,k)=>x.src!==ci[k].src||x.hidden!==ci[k].hidden)){
-      const bg=c.querySelector('.shelf-bg'),obg=o.querySelector('.shelf-bg');bg.replaceChildren(...[...obg.children].map(x=>x.cloneNode(true)));
-      const t=c.querySelector('.shelf-thumb'),ot=o.querySelector('.shelf-thumb');t.src=ot.src;t.hidden=ot.hidden;
-      c.querySelector('.shelf-card').className=o.querySelector('.shelf-card').className;}});};
-  const mo=new MutationObserver(()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);});
-  for(const it of items)mo.observe(it,{subtree:true,childList:true,attributes:true,attributeFilter:['src','hidden','class']});
-  row.addEventListener('load',()=>{clearTimeout(mo.t);mo.t=setTimeout(mirror,120);},true);
+  // The two extra copies are built like the originals (not cloneNode), so each one loads its own cover and
+  // moves on to the next candidate by itself when an image fails.
+  for(const copy of [0,1])for(const x of row._list){const c=shelfCard(x,row._opts(x));c.setAttribute('aria-hidden','true');c.classList.add('clone');
+    c.querySelector('.shelf-card').tabIndex=-1;row.append(c);}
   row.loopN=items.length;row.scrollLeft=setW+start;
   row.addEventListener('scroll',()=>{const w=loopWidth(row);if(!w||row.dragging||Date.now()<(row.navUntil||0))return;if(row.scrollLeft<w*.5)row.scrollLeft+=w;else if(row.scrollLeft>w*1.5)row.scrollLeft-=w;},{passive:true});
   dragRow(row);}
@@ -264,8 +258,7 @@ function addVolume(video){
     video.setAttribute('controlslist',((video.getAttribute('controlslist')||'')+' nofullscreen').trim());
     const fs=document.createElement('button');fs.type='button';fs.className='vol fs-btn';
     const icon=()=>{const on=document.fullscreenElement===host;fs.setAttribute('aria-label',on?'Exit full screen':'Full screen');fs.title=on?'Exit full screen':'Full screen';fs.innerHTML='<span class="vol-btn">'+(on?'<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>':'<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')+'</span>';};
-    const toggle=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen().catch(()=>{});};
-    fs.addEventListener('click',e=>{e.stopPropagation();toggle();});video.addEventListener('dblclick',e=>{e.preventDefault();toggle();});
+    fs.addEventListener('click',e=>{e.stopPropagation();toggleFullscreen();});video.addEventListener('dblclick',e=>{e.preventDefault();toggleFullscreen();});
     host.onfullscreenchange=icon;icon();host.append(fs);}
   wake();
 }
@@ -274,25 +267,24 @@ async function play(item){
   stopPreview();
   const version=++loadVersion;current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
-  if(file&&!downloadUrl(file)){message('Loading player…');try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}
-    if(version!==loadVersion)return;file=driveItems.find(x=>x.id===file.id)||file;}
+  if(file&&!downloadUrl(file)){message('Loading player…');file=await withDownloadUrl(file);if(version!==loadVersion)return;}
   let url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
   // Signed in: use the owner's Graph link; the share link gets HTTP 429 per file after heavy use.
-  if(file){const own=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);if(version!==loadVersion)return;if(own)url=own;}
+  if(file){const own=await ownerUrl(file);if(version!==loadVersion)return;if(own)url=own;}
   message('Loading player…');
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
   if(file){
-    const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';
+    const el=newVideo();
     let refreshed=false;
     el.addEventListener('error',async()=>{
       if(version!==loadVersion)return;
       if(refreshed){message('Could not play this video. If it is not an H.264 MP4, convert it to MP4 and upload it again.');return;}
       refreshed=true;const position=el.currentTime;
       try{
-        let newUrl=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
+        let newUrl=await ownerUrl(file);
         if(!newUrl){driveItems=await listShare(shareLink);lastLoad=Date.now();const fresh=driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
-        if(!newUrl||version!==loadVersion)throw new Error('Video URL unavailable');
+        if(!newUrl||version!==loadVersion)throw new Error('Video URL unavailable');debug('video error, retrying with a fresh URL',el.error);
         el.src=newUrl;
         if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});
         el.play().catch(()=>{});
@@ -300,7 +292,7 @@ async function play(item){
     });
     trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
   }
-  const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';el.src=url;
+  const el=newVideo();el.src=url;
   el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);player=el;addVolume(el);el.play().catch(()=>{});
 }
 // ---- Resume where you stopped, and playback speed ( < and > ). Kept in this browser. ----
@@ -308,12 +300,8 @@ const POS_KEY='pc:pos:v1',RATE_KEY='pc:rate:v1',RATES=[0.5,0.75,1,1.25,1.5,1.75,
 const positions=()=>store.get(POS_KEY)||{};
 const savedPos=id=>{const p=positions()[id];return p&&p.t>0?p:null;};
 const rateNow=()=>{const r=store.get(RATE_KEY);return RATES.includes(r)?r:1;};
-const clock=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');};
-// Under 10 s in, or within the last 30 s / 5 %, counts as not started / finished: nothing is kept.
-function savePos(id,t,d){if(!id||!Number.isFinite(t))return;const all=positions(),dur=Number.isFinite(d)&&d>0?d:0;
-  if(t<10||(dur&&(t>dur-30||t/dur>.95)))delete all[id];else all[id]={t:Math.floor(t),d:Math.round(dur),at:Date.now()};
-  const keys=Object.keys(all);if(keys.length>300)keys.sort((x,y)=>all[x].at-all[y].at).slice(0,keys.length-300).forEach(k=>delete all[k]);
-  store.set(POS_KEY,all);const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);}
+// t is Infinity when a video ends: that clears its resume point (before, the ended case returned early).
+function savePos(id,t,d){if(!id||Number.isNaN(Number(t)))return;store.set(POS_KEY,nextPositions(positions(),id,t,d));const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);}
 function paintResume(card,id){const p=savedPos(id);
   if(p&&p.d){card.style.setProperty('--resume',Math.min(100,p.t/p.d*100).toFixed(1)+'%');card.dataset.resume='';}else{card.style.removeProperty('--resume');delete card.dataset.resume;}}
 // Seek to the saved spot as soon as metadata is in.
@@ -334,7 +322,7 @@ document.addEventListener('keydown',e=>{
   if(overlay.hidden||!player||e.metaKey||e.ctrlKey||e.altKey)return;
   // The physical , < and . > keys, with or without Shift, and the Chinese input method's 《 》.
   const dir=e.key==='>'||e.key==='》'||e.code==='Period'?1:e.key==='<'||e.key==='《'||e.code==='Comma'?-1:0;if(!dir)return;
-  const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
+  const t=e.target;if(typing(t))return;
   e.preventDefault();e.stopPropagation();const i=RATES.indexOf(rateNow()),r=RATES[Math.max(0,Math.min(RATES.length-1,i+dir))];
   store.set(RATE_KEY,r);player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>player?.__savePos?.());
@@ -347,7 +335,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)player?.__s
 const canPreview=matchMedia('(hover:hover) and (pointer:fine)').matches;
 let pv=null,pvNoClick=0;const pvUrls=new Map();
 async function previewUrl(file){const hit=pvUrls.get(file.id);if(hit&&Date.now()-hit.at<30*60*1000)return hit.url;
-  let url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
+  let url=await ownerUrl(file);
   if(!url)url=downloadUrl(driveItems.find(x=>x.id===file.id)||file);
   if(url)pvUrls.set(file.id,{url,at:Date.now()});return url;}
 function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);clearTimeout(p.seekT);
@@ -390,13 +378,12 @@ async function startPreview(p,poster){
   p.video=v;p.bar=bar;p.card.classList.add('previewing');poster.append(v,bar);
   v.src=url;v.play().catch(()=>{});}
 // ---- Official covers (Vixen Media Group catalog, same approach as Peach) ----
-const CHOICE='pc:vmg:choice:',CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
+const CACHE='pc:vmg:cache:v2:',LIST='pc:list:v1';
 // Matches persist across visits (localStorage). Key includes id, size and name, so renames re-match.
 // Matched results keep 30 days; unmatched/ambiguous ones 1 day so new catalog entries get picked up.
 const matchKey=file=>CACHE+file.id+':'+file.size+':'+file.name;
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
-const prettyLabel=l=>/\s/.test(l)?l:String(l||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/([A-Za-z] \d+)([A-Z])/g,'$1 $2');
 let coverFiles={},artFiles={},artFull={},artIds={},fresh=new Set();
 // Saved listings from before v63 keyed fanart by name only; re-key them to folder + name.
 const rekeyArt=(ids,items)=>{if(!ids||Object.keys(ids).every(k=>k.includes('/')))return ids||{};const out={};
@@ -413,7 +400,7 @@ function metaScene(file){const m=metaFor(file);if(!m?.code)return null;
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
-  if(j&&typeof j.items==='object'){javMeta=j.items;store.set(JAV_META,javMeta);}}catch{}}
+  if(j&&typeof j.items==='object'){javMeta=j.items;store.set(JAV_META,javMeta);}}catch(e){debug('cinema-meta',e);}}
 function cachedMatch(file){const side=metaScene(file);if(side)return {status:'matched',scene:side};
   const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
   // Japanese files: only current JAV results count (older ones, or Western /scenes matches on the same date, are redone).
@@ -422,21 +409,28 @@ function cachedMatch(file){const side=metaScene(file);if(side)return {status:'ma
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
   const ttl=v.result.status==='matched'?30*864e5:6e5;return Date.now()-v.t<ttl?v.result:null;}
-function applyScene(item,scene){item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
+function applyScene(item,scene){item._meta=null;item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
   item.altPosters=local?[localArtFull(item.driveItem),scene.poster].filter(u=>u&&u!==local):[];item.poster=local||scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
-function resetScene(item){item.scene=null;item.title=item.fallback.title;item.subtitle=item.fallback.subtitle;item.poster=item.fallback.poster;item.posterKind='onedrive';}
-const store={get(k,s=localStorage){try{return JSON.parse(s.getItem(k));}catch{return null;}},set(k,v,s=localStorage){try{s.setItem(k,JSON.stringify(v));}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
+// set() on a full localStorage drops lookup results for files that are gone and tries once more,
+// so resume points, favorites and the sort order keep saving.
+const store={get(k,s=localStorage){try{return JSON.parse(s.getItem(k));}catch{return null;}},
+  set(k,v,s=localStorage){const val=JSON.stringify(v);try{s.setItem(k,val);}catch(e){if(s!==localStorage)return;pruneMatchCache();try{s.setItem(k,val);}catch(e2){debug('localStorage full',k,e2);}}},
+  del(k){try{localStorage.removeItem(k);}catch{}}};
+// Lookup results are keyed by id + size + name, so every rename leaves its old entry behind (and the old
+// "Choose cover" picks are no longer used). Keep only entries for files in the current listing.
+function pruneMatchCache(files=driveItems){if(!files?.length)return;const keep=new Set(files.map(matchKey));
+  try{for(const k of Object.keys(localStorage))if((k.startsWith(CACHE)&&!keep.has(k))||k.startsWith('pc:vmg:choice:'))localStorage.removeItem(k);}catch{}}
 // Only for a tie the listing could not break. The share link's download.aspx is throttled per file (HTTP 429 for
 // about an hour after a whole-file request), which would also block playing that video, so probe only through the
-// signed-in owner's Graph URL; without it the tie stays for the "Choose cover" picker.
+// signed-in owner's Graph URL; without it the tie stays unresolved.
 async function mediaDuration(file){if(!signedIn())return 0;
-  const url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);if(!url)return 0;
+  const url=await ownerUrl(file);if(!url)return 0;
   return new Promise(resolve=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;
     const done=d=>{clearTimeout(t);v.removeAttribute('src');v.load();resolve(d);};
     const t=setTimeout(()=>done(0),15000);v.onloadedmetadata=()=>done(Number.isFinite(v.duration)?v.duration:0);v.onerror=()=>done(0);v.src=url;});}
 async function matchOne(item){
-  const file=item.driveItem,choice=null;
+  const file=item.driveItem;
   let result=cachedMatch(file);
   if(!result&&javOf(file.name)){result=await findJavScene(file.name,javSearch,tpdbKey()?params=>tpdb.search(params):null);store.set(matchKey(file),{t:Date.now(),result});}
   if(!result){
@@ -448,9 +442,7 @@ async function matchOne(item){
     if(result.status==='ambiguous'&&!durationSeconds(file)){const d=await mediaDuration(file);if(d)result=await findScene(file.name,catalog,{durationSec:d});}
     store.set(matchKey(file),{t:Date.now(),result});
   }
-  item.match=result;item.manual=false;
-  if(choice?.slug){const picked=result.candidates?.find(c=>c.slug===choice.slug)||(result.scene?.slug===choice.slug?result.scene:null)||await catalog.scene(choice.site,choice.slug).catch(()=>null);
-    if(picked){applyScene(item,picked);item.manual=true;if(!result.candidates?.length&&result.scene)item.match={...result,candidates:[result.scene]};return;}}
+  item.match=result;
   if(result.status==='matched')applyScene(item,result.scene);
 }
 // Japanese cards: write performer names given-name first like the rest of the library ("Hatano Yui" -> "Yui Hatano"
@@ -469,30 +461,13 @@ function tidyJavNames(){
     applyScene(e,s);}
 }
 async function enrich(){
-  const todo=entries.filter(e=>!e.cached&&(javOf(e.driveItem.name)||parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));let done=0,failed=0;
-  const update=()=>{const ok=entries.filter(e=>e.scene).length,need=entries.filter(e=>e.match?.status==='ambiguous'&&!e.scene).length;
-    matchStatus=done<todo.length?`Matching ${done}/${todo.length}`:[need?`${need} to choose`:'',failed?`${failed} failed`:''].filter(Boolean).join(' · ');scheduleRender();};
+  const todo=entries.filter(e=>!e.cached&&(javOf(e.driveItem.name)||parseFilename(e.driveItem.name).site||(tpdbKey()&&parseGeneric(e.driveItem.name).label)));
+  const update=()=>scheduleRender();
   update();const queue=[...todo];
   await Promise.all(Array.from({length:6},async()=>{for(let item;(item=queue.shift());){
-    try{await matchOne(item);}catch{failed++;}done++;update();}}));
+    try{await matchOne(item);}catch(e){debug('match',item.driveItem?.name,e);}update();}}));
   render();
 }
-function openPicker(item){
-  const list=$('pickerList');list.replaceChildren();$('pickerTitle').textContent=item.fallback.title;
-  for(const c of item.match.candidates){
-    const b=document.createElement('span');b.setAttribute('role','button');b.tabIndex=0;b.className='pick'+(item.scene?.slug===c.slug?' current':'');
-    const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(c.thumb||c.poster);
-    const t=document.createElement('div');t.className='pick-title';t.textContent=c.title;
-    const m=document.createElement('div');m.className='pick-meta';m.textContent=[c.label,c.date,c.runLength,c.performers.join(', ')].filter(Boolean).join(' · ');
-    b.append(img,t,m);b.addEventListener('click',()=>{store.set(CHOICE+item.driveItem.id,{site:c.site,slug:c.slug});applyScene(item,c);item.manual=true;closePicker();render();});
-    list.append(b);
-  }
-  const reset=document.createElement('button');reset.type='button';reset.className='pick-reset';reset.textContent='None of these';
-  reset.addEventListener('click',()=>{store.del(CHOICE+item.driveItem.id);resetScene(item);item.manual=false;if(item.match.status==='matched')applyScene(item,item.match.scene);closePicker();render();});
-  list.append(reset);$('picker').hidden=false;document.body.style.overflow='hidden';$('pickerClose').focus();
-}
-function closePicker(){$('picker').hidden=true;document.body.style.overflow='';}
-$('pickerClose').addEventListener('click',closePicker);$('picker').addEventListener('click',e=>{if(e.target===$('picker'))closePicker();});
 function close(){loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(player){player.__savePos?.(true);player.pause?.();player.removeAttribute('src');player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';renderShelves();}
 // Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
 const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');let mode='home';
@@ -511,7 +486,7 @@ pnav.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)s
 new ResizeObserver(moveInd).observe(pnav);document.fonts?.ready.then(moveInd);
 search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setMode('home');pnav.querySelector('[data-mode=home]').focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menuEl){closeMenu();return;}if(!$('picker').hidden)closePicker();else if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(filter)setFilter(null);});search.addEventListener('input',render);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(filter)setFilter(null);});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
 // Remember this device: keep the derived AES keys (non-extractable CryptoKey) in IndexedDB.
 // The password itself is never stored; the keys cannot be exported, only used by this site.
@@ -545,10 +520,11 @@ async function openLibrary({password,keys}){
   const shownCached=!!(saved?.link===shareLink&&entries.length);
   listing=listShare(shareLink);
   try{driveItems=await listing;coverFiles=driveItems.coverUrls||{};artFiles=driveItems.artUrls||{};artFull=driveItems.artFull||{};artIds=driveItems.artIds||{};fresh=new Set(driveItems.map(x=>x.id));await loadJavMeta(driveItems.metaUrl);}
-  catch(e){if(!shownCached)throw e;matchStatus='Offline copy';render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
+  catch(e){if(!shownCached)throw e;render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{listing=null;}lastLoad=Date.now();
   store.set(LIST,{link:shareLink,items:driveItems.map(({'@content.downloadUrl':_,...rest})=>rest),artIds});
   build();
+  pruneMatchCache(driveItems);
   pruneCovers(new Set([...Object.values(artIds).map(k=>'art|'+k),...driveItems.map(f=>'thumb|'+imageKey(f))]));
   if(afterOpen){const f=afterOpen;afterOpen=null;f();}
   syncFavs();
@@ -565,7 +541,7 @@ let autoRefreshing=false;
 async function refreshVisibleLibrary(){
   if(document.hidden||demo||!shareLink||autoRefreshing||listing||Date.now()-lastLoad<10*60*1000)return;
   autoRefreshing=true;lastLoad=Date.now();
-  try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch{}finally{autoRefreshing=false;}
+  try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch(e){debug('auto refresh',e);}finally{autoRefreshing=false;}
 }
 document.addEventListener('visibilitychange',refreshVisibleLibrary);
 setInterval(refreshVisibleLibrary,10*60*1000);
@@ -573,7 +549,11 @@ setInterval(refreshVisibleLibrary,10*60*1000);
 const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
 let filter=null,sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();
 const randRank=new Map();
-function metaOf(item){const s=item.scene,f=item.driveItem,name=f?.name||'';
+// Parsed once per item and reused (sorting calls this for every comparison). applyScene() clears it, because
+// matching and tidyJavNames() change the scene; a new listing builds new items.
+function metaOf(item){if(item._meta&&item._metaScene===item.scene&&item._metaFile===item.driveItem)return item._meta;
+  item._metaScene=item.scene;item._metaFile=item.driveItem;return item._meta=parseMeta(item);}
+function parseMeta(item){const s=item.scene,f=item.driveItem,name=f?.name||'';
   const date=s?.date||(name?(parseFilename(name).date||parseGeneric(name).date):'')||'';
   const code=s?.code||(name?javOf(name)?.code:'')||'';
   const censored=s?.site==='jav'&&typeof s.censored==='boolean'?s.censored:(code&&name?javOf(name)?.kind==='censored':null);
@@ -604,8 +584,6 @@ function metaLine(item){const m=metaOf(item),line=document.createElement('div');
   const head=document.createElement('div');head.className='meta-head';parts.forEach((p,i)=>{if(i)head.append(sep());head.append(p);});
   const end=document.createElement('div');end.className='meta-tail';tail.forEach((p,i)=>{if(i)end.append(sep());end.append(p);});
   if(parts.length)line.append(head);if(tail.length)line.append(end);return line;}
-// OneDrive-style size: binary units, e.g. 3.42 GB / 812 MB.
-function fmtSize(b){const G=1024**3,M=1024**2;return b>=G?(b/G).toFixed(b>=100*G?0:b>=10*G?1:2)+' GB':b>=M?Math.round(b/M)+' MB':Math.max(1,Math.round(b/1024))+' KB';}
 function setFilter(next){filter=next;render();window.scrollTo({top:0,behavior:'smooth'});}
 const sortToggle=$('sortToggle'),sortMenu=$('sortMenu'),chip=$('filterChip');
 function updateTools(){chip.hidden=!filter;$('filterText').textContent=filter?.value||'';
@@ -625,21 +603,19 @@ function showPip(v){pipBtn.hidden=!((document.pictureInPictureEnabled&&v.request
 pipBtn.addEventListener('click',async()=>{const v=player;if(!v||v.tagName!=='VIDEO')return;
   try{if(document.pictureInPictureElement===v)await document.exitPictureInPicture();
     else if(document.pictureInPictureEnabled&&v.requestPictureInPicture){if(v.readyState<1)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}));await v.requestPictureInPicture();}
-    else v.webkitSetPresentationMode(v.webkitPresentationMode==='picture-in-picture'?'inline':'picture-in-picture');}catch{}});
+    else v.webkitSetPresentationMode(v.webkitPresentationMode==='picture-in-picture'?'inline':'picture-in-picture');}catch(e){debug('pip',e);}});
 function flash(text,ms){host.querySelector('.seek-flash')?.remove();const n=document.createElement('div');n.className='seek-flash';n.textContent=text;if(ms)n.style.animationDuration=ms+'ms';host.append(n);n.addEventListener('animationend',()=>n.remove());}
+// Player keys: Space play/pause, Left/Right 10 s, F full screen (the whole player box, like the button), M mute.
+// F and M use physical keys, so the Chinese IME doesn't matter. Speed keys ( < > ) are handled above.
 document.addEventListener('keydown',e=>{
   if(overlay.hidden||!player||player.tagName!=='VIDEO'||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
-  const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
+  const t=e.target;if(typing(t))return;const v=player;
+  if(e.code==='KeyF'||e.code==='KeyM'){if(e.repeat)return;e.preventDefault();
+    if(e.code==='KeyF')toggleFullscreen();else if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=.5;flash('Sound on');}else{v.muted=true;flash('Muted');}return;}
   const space=e.key===' '||e.code==='Space',step=e.key==='ArrowRight'?10:e.key==='ArrowLeft'?-10:0;if(!space&&!step)return;
-  e.preventDefault();if(t instanceof HTMLButtonElement)t.blur();const v=player;
+  e.preventDefault();if(t instanceof HTMLButtonElement)t.blur();
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
-// F: full screen (the whole player box, like the button). M: mute / unmute. Physical keys, so the Chinese IME doesn't matter.
-document.addEventListener('keydown',e=>{
-  if(overlay.hidden||!player||player.tagName!=='VIDEO'||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
-  const t=e.target;if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t?.isContentEditable)return;
-  if(e.code==='KeyF'){e.preventDefault();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});return;}
-  if(e.code==='KeyM'){e.preventDefault();const v=player;if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=.5;flash('Sound on');}else{v.muted=true;flash('Muted');}}});
 async function init(){let pending=null;
   try{const done=await finishSignIn();
     // Inside the sign-in pop-up: tokens are stored, the window closes itself; don't load the library here.
@@ -667,8 +643,8 @@ const DOWNLOAD='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="tru
 async function downloadVideo(item){
   let file=item?.driveItem;if(!file)return;
   toast('Preparing download…');
-  let url=await ownerDownloadUrl(file.parentReference?.driveId||String(file.id).split('!')[0],file.id);
-  if(!url){if(!downloadUrl(file)){try{if(listing)await listing;else{driveItems=await listShare(shareLink);lastLoad=Date.now();}}catch{}file=driveItems.find(x=>x.id===file.id)||file;}url=downloadUrl(file);}
+  let url=await ownerUrl(file);
+  if(!url){file=await withDownloadUrl(file);url=downloadUrl(file);}
   if(!url){toast('Could not get a download link. Try again in a moment.');return;}
   const a=document.createElement('a');a.href=url;a.download=file.name||'';a.rel='noopener';a.hidden=true;document.body.append(a);a.click();a.remove();
   toast('Downloading '+(file.name||'video'));
@@ -686,7 +662,7 @@ function signInThen(next,{interactive=false}={}){
 }
 async function removeVideo(item,wrap){
   const file=item.driveItem;if(!file||deleted.has(file.id))return;
-  const driveId=file.parentReference?.driveId||String(file.id).split('!')[0];
+  const driveId=driveIdOf(file);
   if(needsSignIn()){signInThen(()=>removeVideo(item,wrap));return;}
   deleted.add(file.id);if(current===item)close();
   const stem=artKey(file);
@@ -698,10 +674,10 @@ async function removeVideo(item,wrap){
     render();};
   try{const res=await deleteItem(driveId,file.id);
     // 404 can mean "already gone" or "this account can't see the file". Confirm with the shared listing.
-    if(res==='missing'){let still=true;try{still=(await listShare(shareLink)).some(x=>x.id===file.id);}catch{}
+    if(res==='missing'){let still=true;try{still=(await listShare(shareLink)).some(x=>x.id===file.id);}catch(e){debug('delete check',e);}
       if(still){putBack();signOut({forgetAccount:true});toast('Not deleted: this Microsoft account cannot see the file.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item),{interactive:true})});return;}}
     // Its info, cover and fanart go too (to the recycle bin, same as the video).
-    let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch{}
+    let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch(e){debug('delete companions',e);}
     const art=artFiles[stem],artF=artFull[stem],artI=artIds[stem];delete artFiles[stem];delete artFull[stem];delete artIds[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
     Object.keys(localStorage).filter(k=>k.startsWith(CACHE+file.id+':')).forEach(k=>localStorage.removeItem(k));
     const n=extras?.files?.length||0;

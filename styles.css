@@ -38,11 +38,6 @@ button,input,textarea{font:inherit}::selection{background:#f5a3c755}
 .close{color:var(--ink);background:rgba(183,183,183,0.102);border:0;border-radius:9px;width:34px;height:34px;cursor:pointer;flex:none}.close:hover{background:rgba(183,183,183,0.239)}
 .video-wrap{position:relative;background:#000;aspect-ratio:16/9;display:grid;place-items:center}.video-wrap video{width:100%;height:100%;display:block;background:#000}
 .player-message{position:absolute;padding:20px;text-align:center;color:var(--muted);font-size:14px}
-.picker{max-height:calc(100vh - 40px);display:flex;flex-direction:column}.picker-file{margin:4px 0 0;color:var(--muted);font-size:12px}
-.pick-list{overflow:auto;padding:4px 18px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
-.pick{text-align:left;background:rgba(183,183,183,0.0353);border:1px solid var(--line);border-radius:12px;padding:8px;color:inherit;cursor:pointer;transition:border-color .2s}.pick:hover,.pick.current{border-color:var(--pink)}
-.pick img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;background:#151515}.pick-title{font-weight:600;font-size:14px;margin:9px 2px 3px}.pick-meta{font-size:12px;color:var(--muted);margin:0 2px 2px;line-height:1.45}
-.pick-reset{grid-column:1/-1;justify-self:start;background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:4px 2px;font-size:13px}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 @media(max-width:600px){.topbar{height:60px;padding:0 18px}.top-note{display:none}.wrap{padding:24px 14px 60px}.unlock{margin-top:14vh}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 10px}.card-title{font-size:12px}.card-sub{font-size:11px}.poster{border-radius:9px}.overlay{padding:0}.dialog{border-radius:0}.video-wrap{aspect-ratio:16/10}.search{width:auto;flex:1}}
 /* unlock gate: one liquid-glass field, centred */
@@ -126,7 +121,7 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .overlay{background:rgba(26,26,26,0.349)}
 .dialog{box-shadow:0 25px 80px rgba(26,26,26,0.251),0 0 60px rgba(106,106,106,0.102)}
 .close{background:rgba(106,106,106,0.0784)}.close:hover{background:rgba(106,106,106,0.18)}
-.pick{background:#fff}.pick img{background:#e8e8e8}
+
 .unlock form label,.unlock>label{color:var(--muted)}.unlock #unlockError,.unlock #error{color:#c4314f}
 .unlock button{color:#fff}
 .orb.a{opacity:.5}.orb.b{background:#f08ab8;opacity:.4}.orb.c{opacity:.5}
