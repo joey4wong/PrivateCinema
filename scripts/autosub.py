@@ -20,8 +20,10 @@ UPLOAD_THREADS = 4       # uploads to Beijing are slow (~70 KB/s per stream), so
 
 # Speech models, in order of preference. unit 'sec' = billed audio seconds.
 ASR_MODELS = [
-    {'id': 'qwen3-asr-flash-filetrans', 'unit': 'sec', 'free': 36000, 'style': 'qwen3'},
-    {'id': 'fun-asr',                   'unit': 'sec', 'free': 36000, 'style': 'fun'},
+    {'id': 'qwen3-asr-flash-filetrans',          'unit': 'sec', 'free': 36000,   'style': 'qwen3',    'rate': 1},
+    {'id': 'qwen-audio-3.1-asr-flash-filetrans', 'unit': 'tok', 'free': 1000000, 'style': 'audio31',  'rate': 30},
+    {'id': 'fun-asr',                            'unit': 'sec', 'free': 36000,   'style': 'fun',      'rate': 1},
+    {'id': 'fun-asr-flash-2026-06-15',           'unit': 'sec', 'free': 36000,   'style': 'funflash', 'full': True},
 ]
 ASR_RESERVE = 1500
 
@@ -222,6 +224,53 @@ def upload_part(path, model_id, key):
     return 'oss://' + okey
 
 
+def used_of(model, task, sents):
+    """Free-quota units this call used. fun-asr reports nothing, so estimate it from the speech found."""
+    u = task.get('usage') or {}
+    if model['style'] == 'audio31':
+        return int(u.get('total_tokens') or 0)
+    n = int(u.get('seconds') or u.get('duration') or 0)
+    if not n and sents:
+        n = int(sum(x['e'] - x['b'] for x in sents) / 1000)
+    return n
+
+
+def funflash(url, lang, key):
+    """fun-asr-flash: one synchronous call that returns the whole part as one long sentence with word
+    times. Split it into subtitle lines at sentence punctuation and at pauses over 1.5 s."""
+    payload = {'model': 'fun-asr-flash-2026-06-15',
+               'input': {'messages': [{'role': 'user', 'content': [{'type': 'input_audio', 'input_audio': {'data': url}}]}]},
+               'parameters': {'format': 'mp3', 'sample_rate': '16000'}}
+    if lang:
+        payload['parameters']['language_hints'] = [lang]
+    r = http(API + '/api/v1/services/aigc/multimodal-generation/generation', json.dumps(payload).encode(),
+             {'Content-Type': 'application/json', 'X-DashScope-SSE': 'disable', 'X-DashScope-OssResourceResolve': 'enable'},
+             timeout=900, key=key)
+    words = ((r.get('output') or {}).get('sentence') or {}).get('words')
+    if words is None:
+        msg = json.dumps(r, ensure_ascii=False)[:500]
+        if is_quota_text(msg):
+            raise QuotaExhausted(msg)
+        raise RuntimeError('fun-asr-flash: no words in response: ' + msg)
+    sents, cur = [], []
+    for w in words:
+        if cur and w['begin_time'] - cur[-1]['end_time'] > 1500:
+            sents.append(cur)
+            cur = []
+        cur.append(w)
+        if (w.get('punctuation') or '') in ('。', '！', '？', '!', '?'):
+            sents.append(cur)
+            cur = []
+    if cur:
+        sents.append(cur)
+    out = []
+    for g in sents:
+        txt = ''.join(w['text'] + (w.get('punctuation') or '') for w in g).strip()
+        if txt:
+            out.append({'b': g[0]['begin_time'], 'e': g[-1]['end_time'], 't': txt})
+    return out, int((r.get('usage') or {}).get('duration') or 0)
+
+
 def transcribe_part(path, model, lang, key):
     for attempt in range(3):
         try:
@@ -234,11 +283,16 @@ def transcribe_part(path, model, lang, key):
             time.sleep(10)
     else:
         raise RuntimeError('upload failed 3 times: ' + path)
+    if model['style'] == 'funflash':
+        return funflash(url, lang, key)
     if model['style'] == 'qwen3':
         params = {'channel_id': [0], 'enable_words': True}
         if lang:
             params['language'] = lang
         payload = {'model': model['id'], 'input': {'file_url': url}, 'parameters': params}
+    elif model['style'] == 'audio31':
+        params = {'language_hints': [lang]} if lang else {}
+        payload = {'model': model['id'], 'input': {'file_urls': [url]}, 'parameters': params}
     else:
         params = {'special_word_filter': json.dumps({'system_reserved_filter': False})}
         if lang:
@@ -265,7 +319,7 @@ def transcribe_part(path, model, lang, key):
         if is_quota_text(msg):
             raise QuotaExhausted(msg)
         if 'SUCCESS_WITH_NO_VALID_FRAGMENT' in msg:   # no speech in this part
-            return [], int((s.get('usage') or {}).get('seconds') or 0)
+            return [], used_of(model, s, [])
         raise RuntimeError('ASR result: ' + msg)
     with urllib.request.urlopen(res['transcription_url'], timeout=120) as f:
         tr = json.loads(f.read())
@@ -274,7 +328,7 @@ def transcribe_part(path, model, lang, key):
         for x in ch.get('sentences', []):
             if x.get('text', '').strip():
                 sents.append({'b': x['begin_time'], 'e': x['end_time'], 't': x['text'].strip()})
-    return sents, int((s.get('usage') or {}).get('seconds') or 0)
+    return sents, used_of(model, s, sents)
 
 
 def recognise(parts, total_sec, lang, key, L):
@@ -283,10 +337,18 @@ def recognise(parts, total_sec, lang, key, L):
     previous part keeps sentences that cross the cut."""
     est = max(300, int(total_sec * 0.15))          # speech is usually ~10% of runtime
     while True:
-        model = pick(L, ASR_MODELS, est, ASR_RESERVE)
+        model = None
+        for m in ASR_MODELS:
+            if m['id'] in L['exhausted']:
+                continue
+            rate = m.get('rate', 1)
+            need = total_sec if m.get('full') else est * rate
+            if left(L, m) - ASR_RESERVE * rate >= need:
+                model = m
+                break
         if not model:
             raise QuotaExhausted('all speech models are out of free quota')
-        log('  speech model %s (about %d s free left)' % (model['id'], left(L, model)))
+        log('  speech model %s (about %d %s free left)' % (model['id'], left(L, model), model['unit']))
         results = {}
         billed = [0]
         lock = threading.Lock()
@@ -299,7 +361,7 @@ def recognise(parts, total_sec, lang, key, L):
             res = [{'b': s['b'] + int(off * 1000), 'e': s['e'] + int(off * 1000), 't': s['t']} for s in sents]
             # keep a line only if it starts inside this part's own span [off, own_end)
             results[off] = [s for s in res if s['b'] < own_end * 1000 and (off == 0 or s['b'] >= off * 1000)]
-            log('  part @%dm: %d lines, %d s billed' % (off // 60, len(sents), sec))
+            log('  part @%dm: %d lines, %d %s billed' % (off // 60, len(sents), sec, model['unit']))
         try:
             with ThreadPoolExecutor(UPLOAD_THREADS) as ex:
                 list(ex.map(job, parts))
@@ -486,8 +548,8 @@ def status(L, pending):
     print('Estimated remaining speech quota (local ledger only; verify in Qwen console):')
     for m in ASR_MODELS:
         flag = ' [used up]' if m['id'] in L['exhausted'] else ''
-        print('  speech  %-28s %6d / %d s%s' % (m['id'], left(L, m), m['free'], flag))
-    asr_left = sum(max(0, left(L, m)) for m in ASR_MODELS if m['id'] not in L['exhausted'])
+        print('  speech  %-36s %8d / %d %s%s' % (m['id'], left(L, m), m['free'], m['unit'], flag))
+    asr_left = sum(max(0, left(L, m)) / m.get('rate', 1) for m in ASR_MODELS if m['id'] not in L['exhausted'] and not m.get('full'))
     done = [v for v in L['videos'].values() if v.get('asr_seconds')]
     avg = (sum(v['asr_seconds'] for v in done) / len(done)) if done else 760
     print('Done so far: %d videos. Average speech billed per video: %d s -> roughly %d more videos fit.'
@@ -535,19 +597,24 @@ def main():
         key = api_key()
         todo = pending[:a.limit] if a.limit else pending
         log('AutoSub: %d video(s) to do' % len(todo))
-        ok = fail = 0
+        ok = fail = streak = 0
         jp = japanese_names()
         for v in todo:
             try:
                 hint = a.lang or ('ja' if os.path.basename(v['path']) in jp else None)
                 process(v, key, L, hint)
                 ok += 1
+                streak = 0
             except QuotaExhausted as e:
                 log('STOP: free quota used up (%s). Check actual usage in the Qwen console.' % e)
                 break
             except Exception as e:
                 fail += 1
+                streak += 1
                 log('  FAILED: %s' % str(e)[:300])
+                if streak >= 3:   # each failure costs a full video download, so stop instead of looping
+                    log('STOP: 3 videos failed in a row; check quota/network before restarting.')
+                    break
         log('AutoSub finished: %d done, %d failed' % (ok, fail))
 
 
