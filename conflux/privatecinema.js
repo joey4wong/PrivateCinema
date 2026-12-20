@@ -12,7 +12,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.13";
+var VERSION = "1.0.14";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -238,7 +238,7 @@ function subsFor(list, stem, driveId) {
     var f = list[i], base = f.name.replace(SUB_RE, ""), low = base.toLowerCase(), tag;
     if (low === stem) tag = ""; else if (low.indexOf(stem + ".") === 0) tag = base.slice(stem.length + 1); else continue;
     var l = subLanguage(tag);
-    out.push({ id: f.id, driveId: (f.parentReference && f.parentReference.driveId) || driveId, name: f.name, language: l.language, label: l.label });
+    out.push({ id: f.id, driveId: (f.parentReference && f.parentReference.driveId) || driveId, name: f.name, language: l.language, label: l.label, url: f["@content.downloadUrl"] || "" });
   }
   var rank = function (x) { return x.language.indexOf("zh") === 0 ? 0 : x.language === "und" ? 1 : x.language === "en" ? 2 : 3; };
   return out.sort(function (a, b) { return rank(a) - rank(b); });
@@ -335,6 +335,29 @@ async function subtitleItem(ctx, input) {
   var t = fold(input.title || "");
   if (t) { var byTitle = items.filter(function (x) { return fold(x.title) === t || fold(x.name.replace(/\.[^.]+$/, "")) === t; }); if (byTitle.length === 1) return byTitle[0]; }
   return null;
+}
+// Untagged Name.srt: guess the language from its text so the player's Preferred Subtitle Language can pick it.
+// Kana -> ja, Hangul -> ko, Han -> zh, mostly Latin -> en. Undecodable bytes (GBK read as UTF-8) -> zh.
+function guessLanguage(text) {
+  text = String(text || "").replace(/\d+:\d+:\d+[,.]\d+|-->|<[^>]*>|\{[^}]*\}/g, "");
+  var kana = (text.match(/[\u3040-\u30ff]/g) || []).length, hangul = (text.match(/[\uac00-\ud7af]/g) || []).length;
+  var han = (text.match(/[\u4e00-\u9fff]/g) || []).length, latin = (text.match(/[A-Za-z]/g) || []).length, bad = (text.match(/\ufffd/g) || []).length;
+  if (kana > 20 && kana * 3 > han) return { language: "ja", label: "Japanese" };
+  if (hangul > 20) return { language: "ko", label: "Korean" };
+  if (han > 20 || bad > 50) return { language: "zh", label: "Chinese" };
+  if (latin > 200) return { language: "en", label: "English" };
+  return null;
+}
+async function tagUnknown(ctx, it) {
+  var subs = (it && it.subs) || [];
+  for (var i = 0; i < subs.length; i++) {
+    var x = subs[i];
+    if (x.language !== "und" || x.guessed || !x.url) continue;
+    var key = "sublang:" + x.id, g = await sget(ctx, key);
+    if (!g) { g = guessLanguage((await download(ctx, x.url, false) || "").slice(0, 20000)) || { language: "und", label: x.label }; await sset(ctx, key, g, 30 * 86400); }
+    x.language = g.language; if (x.label === "Subtitles") x.label = g.label; x.guessed = true;
+  }
+  return it;
 }
 function subtitleHits(it) {
   return (it && it.subs || []).map(function (x) { return { id: x.driveId + "|" + x.id, title: x.label + " (OneDrive)", language: x.language }; });
@@ -437,7 +460,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.13",
+  version: "1.0.14",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -553,7 +576,7 @@ definePackage({
     {
       type: "subtitle", id: "subs", title: "PrivateCinema subtitles (OneDrive)",
       cache: { ttlSeconds: 300 },
-      match: async function (ctx, input) { return subtitleHits(await subtitleItem(ctx, input)); },
+      match: async function (ctx, input) { return subtitleHits(await tagUnknown(ctx, await subtitleItem(ctx, input))); },
       search: async function (ctx, input) {
         var words = fold(input && input.query || "").split(/\s+/).filter(Boolean), out = [];
         if (!words.length) return [];
