@@ -5,18 +5,21 @@
 // video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs are fetched fresh for every play.
 // Performer photos: ".person.<Name>.jpg" in the shared folder root becomes that performer's Cast avatar.
 // .cast.json in the root lists performers to hide everywhere ({ "hide": [names] }).
+// Subtitles: Name.srt / Name.<lang>.srt (also .vtt .ass .ssa) next to a video are offered through the "subtitle"
+// extension (Conflux playback sources cannot carry subtitles; the player asks subtitle extensions separately).
 // No account sign-in and no file changes: everything goes through the share link.
 
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.12";
+var VERSION = "1.0.13";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
 var LIB_TTL = 1500;   // seconds. Artwork URLs from OneDrive last a few hours, file download URLs about one hour.
 var PAGE = 40;
 var SOURCE = "custom";
+var SUB_RE = /\.(srt|vtt|ass|ssa)$/i;
 
 // ---------- small helpers (JavaScriptCore has no btoa / TextEncoder) ----------
 function fail(code, message, retryable) {
@@ -218,12 +221,36 @@ async function scan(ctx, link) {
   return all;
 }
 
+// "Name.zh.srt" -> tag "zh" -> { language: "zh", label: "Chinese" }. Untagged Name.srt -> "und".
+function subLanguage(tag) {
+  tag = String(tag || "").trim();
+  if (!tag) return { language: "und", label: "Subtitles" };
+  if (/^(cht|tc|big5|繁体|繁體|zh[-_](tw|hk|hant))$/i.test(tag)) return { language: "zh-Hant", label: "Chinese (Traditional)" };
+  if (/^(zh|chs|chi|zho|sc|cn|gb|zh[-_].*|简体|簡體|中文|中字|双语|雙語)$/i.test(tag)) return { language: "zh", label: "Chinese" };
+  if (/^(en|eng|english)$/i.test(tag)) return { language: "en", label: "English" };
+  if (/^(ja|jp|jpn|japanese|日本語|日语)$/i.test(tag)) return { language: "ja", label: "Japanese" };
+  if (/^(ko|kor|korean)$/i.test(tag)) return { language: "ko", label: "Korean" };
+  return { language: "und", label: tag };
+}
+function subsFor(list, stem, driveId) {
+  var out = [];
+  for (var i = 0; i < (list || []).length; i++) {
+    var f = list[i], base = f.name.replace(SUB_RE, ""), low = base.toLowerCase(), tag;
+    if (low === stem) tag = ""; else if (low.indexOf(stem + ".") === 0) tag = base.slice(stem.length + 1); else continue;
+    var l = subLanguage(tag);
+    out.push({ id: f.id, driveId: (f.parentReference && f.parentReference.driveId) || driveId, name: f.name, language: l.language, label: l.label });
+  }
+  var rank = function (x) { return x.language.indexOf("zh") === 0 ? 0 : x.language === "und" ? 1 : x.language === "en" ? 2 : 3; };
+  return out.sort(function (a, b) { return rank(a) - rank(b); });
+}
+
 async function buildLibrary(ctx, link) {
   var files = await scan(ctx, link);
-  var byKey = {}, catalogUrl = "", metaUrl = "", castUrl = "", avatars = {};
+  var byKey = {}, catalogUrl = "", metaUrl = "", castUrl = "", avatars = {}, subFiles = {};
   for (var i = 0; i < files.length; i++) {
     var f = files[i], dir = (f.parentReference && f.parentReference.id) || "";
     byKey[dir + "/" + f.name.toLowerCase()] = f;
+    if (SUB_RE.test(f.name)) (subFiles[dir] = subFiles[dir] || []).push(f);
     // Original file, not a thumbnail: OneDrive's c480x300 thumbnail would crop a square face to landscape.
     var pm = f.name.match(/^\.person\.(.+)\.(jpe?g|png|webp)$/i);
     if (pm && f["@content.downloadUrl"]) avatars[fold(pm[1])] = f["@content.downloadUrl"];
@@ -270,15 +297,16 @@ async function buildLibrary(ctx, link) {
       card: thumb(fan, true) || thumb(v, true),
       nfo: (nfo && nfo["@content.downloadUrl"]) || "",
       full: !!(c.title || s.title),
+      subs: subsFor(subFiles[folder], stem, (v.parentReference && v.parentReference.driveId) || ""),
     });
   }
-  return { at: Date.now(), items: items, avatars: avatars, hidden: hidden };
+  return { at: Date.now(), v: VERSION, items: items, avatars: avatars, hidden: hidden };
 }
 
 async function libraryData(ctx) {
   var link = shareLink(ctx), key = "lib:" + hash(link);
   var saved = await sget(ctx, key);
-  if (saved && saved.items && saved.avatars && saved.hidden && Date.now() - saved.at < LIB_TTL * 1000) return saved;
+  if (saved && saved.v === VERSION && saved.items && saved.avatars && saved.hidden && Date.now() - saved.at < LIB_TTL * 1000) return saved;
   var lib = await buildLibrary(ctx, link);
   await sset(ctx, key, lib, LIB_TTL);
   return lib;
@@ -289,6 +317,27 @@ async function findItem(ctx, ref) {
   var items = await library(ctx);
   for (var i = 0; i < items.length; i++) if (items[i].id === ref.id) return items[i];
   return null;
+}
+
+// ---------- subtitles ----------
+// The player gives title, fileName, fileSize, duration and (for this package's items) ref. Match by ref, then by
+// exact file size, then by file name stem, then by title.
+async function subtitleItem(ctx, input) {
+  input = input || {};
+  var items = await library(ctx), i;
+  if (input.ref && input.ref.source === SOURCE && input.ref.id) for (i = 0; i < items.length; i++) if (items[i].id === input.ref.id) return items[i];
+  var size = Number(input.fileSize);
+  if (size > 0) { var bySize = items.filter(function (x) { return x.size === size; }); if (bySize.length === 1) return bySize[0]; }
+  var fn = String(input.fileName || "").replace(/^.*[\/\\]/, "").replace(/\?.*$/, "");
+  try { fn = decodeURIComponent(fn); } catch (e) {}
+  var stem = fn.replace(/\.[^.]+$/, "").toLowerCase();
+  if (stem) for (i = 0; i < items.length; i++) if (items[i].name.replace(/\.[^.]+$/, "").toLowerCase() === stem) return items[i];
+  var t = fold(input.title || "");
+  if (t) { var byTitle = items.filter(function (x) { return fold(x.title) === t || fold(x.name.replace(/\.[^.]+$/, "")) === t; }); if (byTitle.length === 1) return byTitle[0]; }
+  return null;
+}
+function subtitleHits(it) {
+  return (it && it.subs || []).map(function (x) { return { id: x.driveId + "|" + x.id, title: x.label + " (OneDrive)", language: x.language }; });
 }
 
 // ---------- presentation ----------
@@ -388,7 +437,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.12",
+  version: "1.0.13",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -499,6 +548,29 @@ definePackage({
           related: related,
           runtimeSeconds: it.seconds || undefined,
         };
+      },
+    },
+    {
+      type: "subtitle", id: "subs", title: "PrivateCinema subtitles (OneDrive)",
+      cache: { ttlSeconds: 300 },
+      match: async function (ctx, input) { return subtitleHits(await subtitleItem(ctx, input)); },
+      search: async function (ctx, input) {
+        var words = fold(input && input.query || "").split(/\s+/).filter(Boolean), out = [];
+        if (!words.length) return [];
+        (await library(ctx)).forEach(function (it) {
+          if (!it.subs || !it.subs.length) return;
+          var hay = fold([it.title, it.name, it.label, it.code].concat(it.performers).join(" "));
+          if (words.every(function (w) { return hay.indexOf(w) !== -1; })) out = out.concat(subtitleHits(it));
+        });
+        return out.slice(0, 40);
+      },
+      // The hit is saved by the player and passed back later: fetch a fresh download URL every time.
+      file: async function (ctx, input) {
+        var id = String(input && input.hit && input.hit.id || ""), k = id.indexOf("|");
+        if (k < 1) return null;
+        var item = await odGet(ctx, API + "/drives/" + encodeURIComponent(id.slice(0, k)) + "/items/" + encodeURIComponent(id.slice(k + 1)) + "?$select=id,name,@content.downloadUrl");
+        var url = item && item["@content.downloadUrl"];
+        return url ? { url: url, fileName: item.name } : null;
       },
     },
     {
