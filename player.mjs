@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=4381d9f4';
-import {allowedUrl,clock,nextPositions} from './lib.mjs?v=4381d9f4';
-import {listShare,downloadUrl} from './onedrive.mjs?v=4381d9f4';
-import {stopPreview} from './preview.mjs?v=4381d9f4';
-import {renderShelves} from './shelf.mjs?v=4381d9f4';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=2a288500';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=2a288500';
+import {listShare,downloadUrl} from './onedrive.mjs?v=2a288500';
+import {stopPreview} from './preview.mjs?v=2a288500';
+import {renderShelves} from './shelf.mjs?v=2a288500';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -50,6 +50,31 @@ function addVolume(video){
     host.onfullscreenchange=icon;icon();host.append(fs);}
   wake();
 }
+// ---- Subtitles: Name.srt / Name.zh.srt / Name.vtt in the video's folder, converted to WebVTT and attached as <track>.
+// The native controls (Chrome's CC button, Safari's subtitle menu, iPhone full screen) then list and show them.
+async function fetchSubtitle(sub,refresh){
+  let url=sub.url;
+  for(let attempt=0;attempt<2;attempt++){
+    if(url){try{const r=await fetch(url);if(r.ok)return decodeSubtitle(new Uint8Array(await r.arrayBuffer()));debug('subtitle HTTP',r.status,sub.name);}catch(e){debug('subtitle fetch',e);}}
+    if(attempt||!refresh)break;url=await refresh(sub);
+  }
+  throw new Error('Subtitle unavailable: '+sub.name);
+}
+async function addSubtitles(el,file,version){
+  const subs=subtitlesFor(file,S.subs);if(!subs.length)return;
+  // Download links expire: on failure, list the share again once and use the fresh link.
+  let fresh=null;const refresh=async sub=>{try{fresh||=listShare(S.shareLink);const list=await fresh;S.subs=list.subs||S.subs;
+    return (Object.values(list.subs||{}).flat().find(x=>x.id===sub.id)||{}).url||'';}catch(e){debug('subtitle refresh',e);return '';}};
+  el.__subUrls=[];let first=true;
+  for(const sub of subs){
+    let text;try{text=await fetchSubtitle(sub,refresh);}catch(e){debug(e);continue;}
+    if(version!==S.loadVersion||S.player!==el)return;
+    const url=URL.createObjectURL(new Blob([srtToVtt(text)],{type:'text/vtt'}));el.__subUrls.push(url);
+    const tr=document.createElement('track');tr.kind='subtitles';tr.label=sub.label;if(sub.lang)tr.srclang=sub.lang;tr.src=url;
+    if(first){tr.default=true;first=false;el.append(tr);const show=()=>{if(tr.track)tr.track.mode='showing';};show();tr.addEventListener('load',show,{once:true});}
+    else el.append(tr);
+  }
+}
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 export async function play(item){
   stopPreview();
@@ -71,14 +96,14 @@ export async function play(item){
       refreshed=true;const position=el.currentTime;
       try{
         let newUrl=await ownerUrl(file);
-        if(!newUrl){S.driveItems=await listShare(S.shareLink);S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
+        if(!newUrl){S.driveItems=await listShare(S.shareLink);S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
         if(!newUrl||version!==S.loadVersion)throw new Error('Video URL unavailable');debug('video error, retrying with a fresh URL',el.error);
         el.src=newUrl;
         if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});
         el.play().catch(()=>{});
       }catch{if(version===S.loadVersion)message('Could not refresh this video from OneDrive.');}
     });
-    trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});return;
+    trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});addSubtitles(el,file,version);return;
   }
   const el=newVideo();el.src=url;
   el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);S.player=el;addVolume(el);el.play().catch(()=>{});
@@ -115,7 +140,7 @@ document.addEventListener('keydown',e=>{
   store.set(RATE_KEY,r);S.player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>S.player?.__savePos?.());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)S.player?.__savePos?.();});
-export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(S.player){S.player.__savePos?.(true);S.player.pause?.();S.player.removeAttribute('src');S.player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';renderShelves();}
+export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(S.player){S.player.__savePos?.(true);S.player.pause?.();S.player.removeAttribute('src');for(const u of S.player.__subUrls||[])URL.revokeObjectURL(u);S.player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';renderShelves();}
 // ---- Player keys: Space play/pause, Left/Right 10 s. Picture in picture button. ----
 const pipBtn=$('pip');
 function showPip(v){pipBtn.hidden=!((document.pictureInPictureEnabled&&v.requestPictureInPicture&&!v.disablePictureInPicture)||typeof v.webkitSetPresentationMode==='function');}

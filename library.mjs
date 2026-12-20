@@ -1,15 +1,15 @@
 // Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=4381d9f4';
-import {syncFavs} from './actions.mjs?v=4381d9f4';
-import {pruneCovers} from './covercache.mjs?v=4381d9f4';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=4381d9f4';
-import {findJavScene} from './jav.mjs?v=4381d9f4';
-import {prettyLabel} from './lib.mjs?v=4381d9f4';
-import {signedIn} from './msauth.mjs?v=4381d9f4';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=4381d9f4';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=4381d9f4';
-import {findScene,parseFilename} from './vmg.mjs?v=4381d9f4';
-import {inApp,scheduleRender,render} from './wall.mjs?v=4381d9f4';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=2a288500';
+import {syncFavs} from './actions.mjs?v=2a288500';
+import {pruneCovers} from './covercache.mjs?v=2a288500';
+import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=2a288500';
+import {findJavScene} from './jav.mjs?v=2a288500';
+import {prettyLabel} from './lib.mjs?v=2a288500';
+import {signedIn} from './msauth.mjs?v=2a288500';
+import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=2a288500';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=2a288500';
+import {findScene,parseFilename} from './vmg.mjs?v=2a288500';
+import {inApp,scheduleRender,render} from './wall.mjs?v=2a288500';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -123,7 +123,7 @@ export async function openLibrary({password,keys}){
   if(saved?.link===S.shareLink&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
   const shownCached=!!(saved?.link===S.shareLink&&S.entries.length);
   S.listing=listShare(S.shareLink);
-  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await loadJavMeta(S.driveItems.metaUrl);}
+  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await loadJavMeta(S.driveItems.metaUrl);}
   catch(e){if(!shownCached)throw e;render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{S.listing=null;}S.lastLoad=Date.now();
   store.set(LIST,{link:S.shareLink,items:S.driveItems.map(({'@content.downloadUrl':_,...rest})=>rest),artIds:S.artIds});

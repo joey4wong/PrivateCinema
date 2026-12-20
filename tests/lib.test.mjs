@@ -25,3 +25,22 @@ test('labels, clock and sizes',()=>{
   assert.equal(lib.dayLabel(new Date(2026,11,18,23,0),true,now),'Yesterday');
   assert.equal(lib.dayLabel(new Date(2025,0,2),true,now),'Jan 2, 2025');
 });
+test('subtitles: SRT becomes WebVTT',()=>{
+  const {srtToVtt}=lib;
+  const srt='\uFEFF1\r\n00:00:01,500 --> 00:00:04,000 X1:10\r\n{\\an8}<font color="#fff">Hello</font>\r\nthere\r\n\r\n2\r\n0:00:05,2 --> 0:01:06,25\r\n第二行\r\n\r\n\r\n3\r\n00:00:07,000 --> 00:00:08,000\r\n\r\n';
+  assert.equal(srtToVtt(srt),'WEBVTT\n\n00:00:01.500 --> 00:00:04.000\nHello\nthere\n\n00:00:05.200 --> 00:01:06.250\n第二行\n');
+  assert.equal(srtToVtt('WEBVTT\n\n00:01.000 --> 00:02.000\nx\n'),'WEBVTT\n\n00:01.000 --> 00:02.000\nx\n');
+});
+test('subtitles: UTF-8, BOM and GBK files decode',()=>{
+  const {decodeSubtitle}=lib;
+  assert.equal(decodeSubtitle(new TextEncoder().encode('中文')),'中文');
+  assert.equal(decodeSubtitle(new Uint8Array([0xEF,0xBB,0xBF,0x41])),'A');
+  assert.equal(decodeSubtitle(new Uint8Array([0xD6,0xD0,0xCE,0xC4])),'中文'); // GBK
+});
+test('subtitles pair with their own video, Chinese first',()=>{
+  const {subtitlesFor}=lib;
+  const v={name:'Scene.One.mp4',parentReference:{id:'A'}};
+  const subs={A:[{name:'Scene.One.en.srt'},{name:'Scene.One.srt'},{name:'scene.one.chs.srt'},{name:'Scene.One.Two.srt'},{name:'Scene.Onex.srt'}],B:[{name:'Scene.One.srt'}]};
+  assert.deepEqual(subtitlesFor(v,subs).map(s=>[s.name,s.label,s.lang]),[['scene.one.chs.srt','Chinese','zh'],['Scene.One.en.srt','English','en'],['Scene.One.srt','Subtitles',''],['Scene.One.Two.srt','Two','']]);
+  assert.deepEqual(subtitlesFor({name:'x.mp4',parentReference:{id:'A'}},subs),[]);
+});

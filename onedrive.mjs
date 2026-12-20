@@ -38,7 +38,7 @@ export async function listShare(link){
   // Subfolders are listed in parallel; results keep folder order.
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
   // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
-  let metaUrl='';const coverUrls={},artUrls={},artFull={},artIds={};
+  let metaUrl='';const coverUrls={},artUrls={},artFull={},artIds={},subs={};
   async function walk(data,depth,covers=false){const out=[];
     while(data){const parts=[];
       for(const item of data.value||[]){
@@ -48,6 +48,8 @@ export async function listShare(link){
         // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only a fallback.
         if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=artKey(item,item.name.replace(/-fanart\.jpe?g$/i,''));
           artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';artIds[k]=imageKey(item);continue;}
+        // Name.srt / Name.zh.srt / Name.vtt next to a video: subtitles, grouped by folder (see subtitlesFor in lib.mjs).
+        if(item.file&&/\.(srt|vtt)$/i.test(item.name||'')){const f=item.parentReference?.id||'';(subs[f]||=[]).push({id:item.id,name:item.name,url:item['@content.downloadUrl']||''});continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(isReadyVideo(item))parts.push([item]);
         else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
@@ -57,7 +59,7 @@ export async function listShare(link){
     }
     return out;
   }
-  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;return list;
+  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;list.subs=subs;return list;
 }
 // Key that pairs a video with its Name-fanart.jpg: folder id + lower-case name stem, so two videos with the same
 // name in different subfolders never share a card image.

@@ -1,10 +1,10 @@
 // Shared basics: DOM handles, shared state (S), localStorage store, small helpers. Imports no other app module,
 // so it is always evaluated first and its constants are safe to use at the top level of every module.
-import {detectJav,parseNamed} from './jav.mjs?v=4381d9f4';
-import {ownerDownloadUrl} from './msauth.mjs?v=4381d9f4';
-import {listShare,downloadUrl} from './onedrive.mjs?v=4381d9f4';
-import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=4381d9f4';
-import {makeClient,parseFilename} from './vmg.mjs?v=4381d9f4';
+import {detectJav,parseNamed} from './jav.mjs?v=2a288500';
+import {ownerDownloadUrl} from './msauth.mjs?v=2a288500';
+import {listShare,downloadUrl} from './onedrive.mjs?v=2a288500';
+import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=2a288500';
+import {makeClient,parseFilename} from './vmg.mjs?v=2a288500';
 // Shared mutable state (was top-level lets in app.js).
 export const S={};
 export const $ = id => document.getElementById(id);
@@ -18,11 +18,11 @@ export const ownerUrl=file=>ownerDownloadUrl(driveIdOf(file),file.id);
 export const typing=t=>t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||!!t?.isContentEditable;
 export const toggleFullscreen=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});};
 export async function withDownloadUrl(file){if(downloadUrl(file))return file;
-  try{if(S.listing)await S.listing;else{S.driveItems=await listShare(S.shareLink);S.lastLoad=Date.now();}}catch(e){debug('listing refresh',e);}
+  try{if(S.listing)await S.listing;else{S.driveItems=await listShare(S.shareLink);S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();}}catch(e){debug('listing refresh',e);}
   return S.driveItems.find(x=>x.id===file.id)||file;}
 export function newVideo(){const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';return el;}
 export const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-S.current=null;S.deleted=new Set();S.lastLoad=0;S.listing=null;S.entries=[];S.coverKey=null;S.posterUrls=[];S.player=null;S.loadVersion=0;S.shareLink='';S.driveItems=[];S.metadataConnected=false;
+S.current=null;S.deleted=new Set();S.lastLoad=0;S.listing=null;S.entries=[];S.coverKey=null;S.posterUrls=[];S.player=null;S.loadVersion=0;S.shareLink='';S.driveItems=[];S.subs={};S.metadataConnected=false;
 export const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 export const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};
