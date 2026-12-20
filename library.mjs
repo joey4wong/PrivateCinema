@@ -1,15 +1,15 @@
 // Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=2a288500';
-import {syncFavs} from './actions.mjs?v=2a288500';
-import {pruneCovers} from './covercache.mjs?v=2a288500';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=2a288500';
-import {findJavScene} from './jav.mjs?v=2a288500';
-import {prettyLabel} from './lib.mjs?v=2a288500';
-import {signedIn} from './msauth.mjs?v=2a288500';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=2a288500';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=2a288500';
-import {findScene,parseFilename} from './vmg.mjs?v=2a288500';
-import {inApp,scheduleRender,render} from './wall.mjs?v=2a288500';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=fb58b67b';
+import {syncFavs} from './actions.mjs?v=fb58b67b';
+import {pruneCovers} from './covercache.mjs?v=fb58b67b';
+import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=fb58b67b';
+import {findJavScene} from './jav.mjs?v=fb58b67b';
+import {prettyLabel} from './lib.mjs?v=fb58b67b';
+import {signedIn} from './msauth.mjs?v=fb58b67b';
+import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=fb58b67b';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=fb58b67b';
+import {findScene,parseFilename} from './vmg.mjs?v=fb58b67b';
+import {inApp,scheduleRender,render} from './wall.mjs?v=fb58b67b';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;

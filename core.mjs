@@ -1,10 +1,10 @@
 // Shared basics: DOM handles, shared state (S), localStorage store, small helpers. Imports no other app module,
 // so it is always evaluated first and its constants are safe to use at the top level of every module.
-import {detectJav,parseNamed} from './jav.mjs?v=2a288500';
-import {ownerDownloadUrl} from './msauth.mjs?v=2a288500';
-import {listShare,downloadUrl} from './onedrive.mjs?v=2a288500';
-import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=2a288500';
-import {makeClient,parseFilename} from './vmg.mjs?v=2a288500';
+import {detectJav,parseNamed} from './jav.mjs?v=fb58b67b';
+import {ownerDownloadUrl} from './msauth.mjs?v=fb58b67b';
+import {listShare,downloadUrl} from './onedrive.mjs?v=fb58b67b';
+import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=fb58b67b';
+import {makeClient,parseFilename} from './vmg.mjs?v=fb58b67b';
 // Shared mutable state (was top-level lets in app.js).
 export const S={};
 export const $ = id => document.getElementById(id);

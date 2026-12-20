@@ -51,9 +51,9 @@ const LANGS=[[/^(zh|chs|cht|chi|zho|sc|tc|cn|gb|big5|zh[-_].*|简体|繁体|簡�
 export function subtitleLanguage(tag){tag=String(tag||'').trim();if(!tag)return {label:'Subtitles',lang:''};
   for(const [re,lang,label] of LANGS)if(re.test(tag))return {label:/^(cht|tc|big5|繁体|繁體|zh[-_](tw|hk|hant))$/i.test(tag)?'Chinese (Traditional)':label,lang};
   return {label:tag,lang:''};}
-// Subtitle files of one video: same folder, name is the video stem, optionally followed by ".tag". Chinese first, then English.
+// Subtitle files of one video: same folder, name is the video stem, optionally followed by ".tag". Chinese first, then an untagged Name.srt, then English.
 export function subtitlesFor(video,subs){const stem=String(video?.name||'').replace(/\.[^.]+$/,'').toLowerCase(),list=subs?.[video?.parentReference?.id||'']||[];
-  const rank=l=>l.lang==='zh'?0:l.lang==='en'?1:l.lang?3:2;
+  const rank=l=>l.lang==='zh'?0:l.label==='Subtitles'?1:l.lang==='en'?2:3;
   return list.map(s=>{const n=String(s.name).replace(/\.(srt|vtt)$/i,''),low=n.toLowerCase();
       if(low===stem)return {...s,...subtitleLanguage('')};if(low.startsWith(stem+'.'))return {...s,...subtitleLanguage(n.slice(stem.length+1))};return null;})
     .filter(Boolean).sort((a,b)=>rank(a)-rank(b));}

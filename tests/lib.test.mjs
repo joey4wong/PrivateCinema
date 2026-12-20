@@ -41,6 +41,6 @@ test('subtitles pair with their own video, Chinese first',()=>{
   const {subtitlesFor}=lib;
   const v={name:'Scene.One.mp4',parentReference:{id:'A'}};
   const subs={A:[{name:'Scene.One.en.srt'},{name:'Scene.One.srt'},{name:'scene.one.chs.srt'},{name:'Scene.One.Two.srt'},{name:'Scene.Onex.srt'}],B:[{name:'Scene.One.srt'}]};
-  assert.deepEqual(subtitlesFor(v,subs).map(s=>[s.name,s.label,s.lang]),[['scene.one.chs.srt','Chinese','zh'],['Scene.One.en.srt','English','en'],['Scene.One.srt','Subtitles',''],['Scene.One.Two.srt','Two','']]);
+  assert.deepEqual(subtitlesFor(v,subs).map(s=>[s.name,s.label,s.lang]),[['scene.one.chs.srt','Chinese','zh'],['Scene.One.srt','Subtitles',''],['Scene.One.en.srt','English','en'],['Scene.One.Two.srt','Two','']]);
   assert.deepEqual(subtitlesFor({name:'x.mp4',parentReference:{id:'A'}},subs),[]);
 });

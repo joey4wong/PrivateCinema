@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=2a288500';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=2a288500';
-import {listShare,downloadUrl} from './onedrive.mjs?v=2a288500';
-import {stopPreview} from './preview.mjs?v=2a288500';
-import {renderShelves} from './shelf.mjs?v=2a288500';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=fb58b67b';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=fb58b67b';
+import {listShare,downloadUrl} from './onedrive.mjs?v=fb58b67b';
+import {stopPreview} from './preview.mjs?v=fb58b67b';
+import {renderShelves} from './shelf.mjs?v=fb58b67b';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -72,7 +72,7 @@ async function addSubtitles(el,file,version){
     const url=URL.createObjectURL(new Blob([srtToVtt(text)],{type:'text/vtt'}));el.__subUrls.push(url);
     const tr=document.createElement('track');tr.kind='subtitles';tr.label=sub.label;if(sub.lang)tr.srclang=sub.lang;tr.src=url;
     if(first){tr.default=true;first=false;el.append(tr);const show=()=>{if(tr.track)tr.track.mode='showing';};show();tr.addEventListener('load',show,{once:true});}
-    else el.append(tr);
+    else{el.append(tr);const hide=()=>{if(tr.track)tr.track.mode='disabled';};hide();tr.addEventListener('load',hide,{once:true});}
   }
 }
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
