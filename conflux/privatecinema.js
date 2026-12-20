@@ -12,7 +12,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.15";
+var VERSION = "1.0.16";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -377,6 +377,17 @@ function listItem(ctx, it, large) {
     overview: it.plot || undefined,
     releaseDate: it.date || undefined,
     images: images(ctx, it, large),
+    // Extra card info for the Ponflux TV app (same fields as the website's card meta line). Conflux ignores it.
+    ponflux: {
+      code: it.code || undefined,
+      performers: it.performers.slice(0, 2),
+      label: it.label || undefined,
+      censored: it.code && typeof it.censored === "boolean" ? it.censored : undefined,
+      date: it.date || undefined,
+      size: it.size || undefined,
+      seconds: it.seconds || undefined,
+      format: ((it.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "").toUpperCase() || undefined,
+    },
   };
 }
 function daySeed() { var d = new Date(); return d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + d.getUTCDate(); }
@@ -472,7 +483,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.15",
+  version: "1.0.16",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
