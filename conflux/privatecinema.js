@@ -12,7 +12,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.16";
+var VERSION = "1.0.17";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -483,7 +483,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.16",
+  version: "1.0.17",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -579,8 +579,8 @@ definePackage({
         seen[it.id] = 1;
         var castKeys = performers.map(fold);
         var byCast = lib.filter(function (x) { return !seen[x.id] && x.performers.some(function (p) { return castKeys.indexOf(fold(p)) !== -1; }); });
-        var byLabel = lib.filter(function (x) { return !seen[x.id] && label && fold(x.label) === fold(label); });
-        sortItems(byCast, "release").concat(sortItems(byLabel, "random", newSeed())).forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
+        // Related = other videos with the same performers only (no same-label filler); none -> empty row.
+        sortItems(byCast, "release").forEach(function (x) { if (!seen[x.id] && related.length < 12) { seen[x.id] = 1; related.push(listItem(ctx, x)); } });
         var img = images(ctx, it, true);
         return {
           ref: { source: SOURCE, id: it.id, mediaType: "movie" },
