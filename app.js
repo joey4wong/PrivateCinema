@@ -44,7 +44,10 @@ function marquee(card,box,text){
 }
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
 // Remote card image (scene poster from a studio/JAV site, or OneDrive's own video thumbnail) with fallbacks.
-function remoteImg(item,poster){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
+function remoteImg(item,poster){const img=document.createElement('img');img.alt='';
+  // Shelf originals sit off-screen in the looped row (only clones are visible), so a lazy image there never loads,
+  // never errors, and never moves on to the next cover candidate; the clones then copy a dead first URL. Load it now.
+  img.loading=poster.classList.contains('shelf-bg')?'eager':'lazy';img.referrerPolicy='no-referrer';img.src=allowedUrl(item.poster);
       if(item.posterKind==='official'){img.onload=()=>landscapePoster(img,item);if(item.scene?.jacket)img.className='jacket';}
       img.onerror=()=>{// OneDrive answers bursts with HTTP 429: wait and retry the same image twice before giving up on it.
         if(/svc\.ms\/transform|microsoftpersonalcontent\.com/.test(img.src)&&(img.retries||0)<2){const u=img.src;img.retries=(img.retries||0)+1;setTimeout(()=>{if(img.isConnected)img.src=u;},2500*img.retries+Math.random()*1500);return;}
