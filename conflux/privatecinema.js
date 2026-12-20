@@ -12,7 +12,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.14";
+var VERSION = "1.0.15";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -381,14 +381,25 @@ function listItem(ctx, it, large) {
 }
 function daySeed() { var d = new Date(); return d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + d.getUTCDate(); }
 function newSeed() { return String(Math.random()).slice(2, 10); }
+// Modes: added, release, duration, title, size, random. Append "-asc" for the opposite direction (oldest/shortest
+// first); "size-asc" is kept for older settings. Items without a date or duration always go last.
 function sortItems(items, mode, seed) {
-  var a = items.slice();
-  if (mode === "release") a.sort(function (x, y) { return (y.date || "").localeCompare(x.date || "") || x.title.localeCompare(y.title); });
-  else if (mode === "title") a.sort(function (x, y) { return x.title.localeCompare(y.title); });
-  else if (mode === "size") a.sort(function (x, y) { return (y.size || 0) - (x.size || 0) || x.title.localeCompare(y.title); });
-  else if (mode === "size-asc") a.sort(function (x, y) { return (x.size || 0) - (y.size || 0) || x.title.localeCompare(y.title); });
-  else if (mode === "random") { seed = seed || daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
-  else a.sort(function (x, y) { return (y.added || "").localeCompare(x.added || "") || (y.date || "").localeCompare(x.date || ""); });
+  var a = items.slice(), m = String(mode || "added"), asc = /-asc$/.test(m);
+  if (asc) m = m.slice(0, -4);
+  var dir = asc ? 1 : -1;
+  function by(val) {
+    return function (x, y) {
+      var vx = val(x), vy = val(y);
+      if (!vx !== !vy) return vx ? -1 : 1;
+      return (vx < vy ? -1 : vx > vy ? 1 : 0) * dir || x.title.localeCompare(y.title);
+    };
+  }
+  if (m === "random") { seed = seed || daySeed(); a.sort(function (x, y) { return hash(seed + x.id).localeCompare(hash(seed + y.id)); }); }
+  else if (m === "title") a.sort(function (x, y) { return x.title.localeCompare(y.title) * (asc || mode === "title" ? 1 : -1); });
+  else if (m === "release") a.sort(by(function (x) { return x.date || ""; }));
+  else if (m === "duration") a.sort(by(function (x) { return x.seconds || 0; }));
+  else if (m === "size") a.sort(by(function (x) { return x.size || 0; }));
+  else a.sort(by(function (x) { return x.added || ""; }));
   return a;
 }
 function filterItems(items, filter) {
@@ -428,6 +439,7 @@ var SORT_PARAM = {
   options: [
     { title: "Recently added", value: "added" },
     { title: "Release date", value: "release" },
+    { title: "Longest first", value: "duration" },
     { title: "Shuffle", value: "random" },
     { title: "Title", value: "title" },
     { title: "Size (largest first)", value: "size" },
@@ -460,7 +472,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.14",
+  version: "1.0.15",
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -476,7 +488,7 @@ definePackage({
       resolveTitle: async function (ctx, input) {
         var p = (input && input.params) || {};
         var label = typeof p.label === "string" ? p.label.trim() : "";
-        var sortName = { added: "Recently Added", release: "Newest Releases", random: "Shuffle", title: "A to Z", size: "Largest Files", "size-asc": "Smallest Files" }[p.sort || "added"] || "PrivateCinema";
+        var sortName = { added: "Recently Added", release: "Newest Releases", random: "Shuffle", title: "A to Z", size: "Largest Files", "size-asc": "Smallest Files", duration: "Longest" }[p.sort || "added"] || "PrivateCinema";
         return label ? label : sortName;
       },
       load: function (ctx, input) { return widgetLoad(ctx, input, "added"); },
