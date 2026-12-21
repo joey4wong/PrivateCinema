@@ -1,15 +1,15 @@
 // Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=1c9c28ef';
-import {syncFavs} from './actions.mjs?v=1c9c28ef';
-import {pruneCovers} from './covercache.mjs?v=1c9c28ef';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=1c9c28ef';
-import {findJavScene} from './jav.mjs?v=1c9c28ef';
-import {prettyLabel} from './lib.mjs?v=1c9c28ef';
-import {signedIn} from './msauth.mjs?v=1c9c28ef';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=1c9c28ef';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=1c9c28ef';
-import {findScene,parseFilename} from './vmg.mjs?v=1c9c28ef';
-import {inApp,scheduleRender,render} from './wall.mjs?v=1c9c28ef';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=1d20ff13';
+import {syncFavs} from './actions.mjs?v=1d20ff13';
+import {pruneCovers} from './covercache.mjs?v=1d20ff13';
+import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=1d20ff13';
+import {findJavScene} from './jav.mjs?v=1d20ff13';
+import {prettyLabel} from './lib.mjs?v=1d20ff13';
+import {signedIn} from './msauth.mjs?v=1d20ff13';
+import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=1d20ff13';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=1d20ff13';
+import {findScene,parseFilename} from './vmg.mjs?v=1d20ff13';
+import {inApp,scheduleRender,render} from './wall.mjs?v=1d20ff13';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -27,7 +27,7 @@ const stemOf=n=>String(n||"").replace(/\.[^.]+$/,"").toLowerCase();
 function metaFor(file){const map=jm();const hit=map[file?.id];if(hit)return hit;const st=stemOf(file?.name);if(!st)return null;for(const v of Object.values(map))if(v&&v.name&&stemOf(v.name)===st)return v;return null;}
 function metaScene(file){const m=metaFor(file);if(m?.manual&&!m.code){// OnlyFans and other hand-labelled videos: details from the file, cover is the same-name fanart (or OneDrive's thumbnail).
     const own=[localArt(file),localArtFull(file)].filter(Boolean),poster=own[0]||thumbnail(file);
-    return {site:'manual',ver:1,code:'',censored:false,label:prettyLabel(m.label),title:m.title||titleFromFile(file.name),date:m.date||'',performers:m.performers||[],
+    return {site:'manual',ver:1,code:'',censored:false,label:String(m.label||''),title:m.title||titleFromFile(file.name),date:m.date||'',performers:m.performers||[],
       runLength:'',poster,posterAlt:own.slice(1),thumb:poster,url:'',jacket:false,slug:''};}
   if(!m?.code)return null;
   // Censored: AV Entertainment's large jacket (1280px) first, the JavBus copy in OneDrive (750px) as backup.

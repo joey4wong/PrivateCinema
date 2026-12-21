@@ -1,9 +1,9 @@
 // Hover preview on covers (desktop): muted playback with a seek bar.
-import {S,ownerUrl} from './core.mjs?v=1c9c28ef';
-import {clock} from './lib.mjs?v=1c9c28ef';
-import {downloadUrl} from './onedrive.mjs?v=1c9c28ef';
-import {savedPos} from './player.mjs?v=1c9c28ef';
-import {metaOf} from './wall.mjs?v=1c9c28ef';
+import {S,ownerUrl} from './core.mjs?v=1d20ff13';
+import {clock} from './lib.mjs?v=1d20ff13';
+import {downloadUrl} from './onedrive.mjs?v=1d20ff13';
+import {savedPos} from './player.mjs?v=1d20ff13';
+import {metaOf} from './wall.mjs?v=1d20ff13';
 // ---- Hover preview on the wall (desktop only) ----
 // Rest the pointer on a cover for 0.5 s: the original file plays muted from the start, straight from OneDrive.
 // A thin bar along the bottom of the cover can be clicked or dragged to jump. Inside the bar nothing opens
