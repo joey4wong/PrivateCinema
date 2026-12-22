@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=990a4e50';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=990a4e50';
-import {listShare,downloadUrl} from './onedrive.mjs?v=990a4e50';
-import {stopPreview} from './preview.mjs?v=990a4e50';
-import {renderShelves} from './shelf.mjs?v=990a4e50';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=878034d5';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=878034d5';
+import {listShare,downloadUrl} from './onedrive.mjs?v=878034d5';
+import {stopPreview} from './preview.mjs?v=878034d5';
+import {renderShelves} from './shelf.mjs?v=878034d5';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -118,7 +118,7 @@ export const positions=()=>store.get(POS_KEY)||{};
 export const savedPos=id=>{const p=positions()[id];return p&&p.t>0?p:null;};
 const rateNow=()=>{const r=store.get(RATE_KEY);return RATES.includes(r)?r:1;};
 // t is Infinity when a video ends: that clears its resume point (before, the ended case returned early).
-function savePos(id,t,d){if(!id||Number.isNaN(Number(t)))return;store.set(POS_KEY,nextPositions(positions(),id,t,d));const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);}
+function savePos(id,t,d){if(!id||Number.isNaN(Number(t)))return;store.set(POS_KEY,nextPositions(positions(),id,t,d));for(const c of document.querySelectorAll(`.card-wrap[data-id="${CSS.escape(id)}"] .card`))paintResume(c,id);}
 export function paintResume(card,id){const p=savedPos(id);
   if(p&&p.d){card.style.setProperty('--resume',Math.min(100,p.t/p.d*100).toFixed(1)+'%');card.dataset.resume='';}else{card.style.removeProperty('--resume');delete card.dataset.resume;}}
 // Seek to the saved spot as soon as metadata is in.

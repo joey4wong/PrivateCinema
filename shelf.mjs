@@ -1,11 +1,12 @@
 // Home shelf: Continue Watching (looping row with arrows and a dated timeline).
-import {S,$,search} from './core.mjs?v=990a4e50';
-import {openMenu} from './actions.mjs?v=990a4e50';
-import {cardCover,fillPoster} from './covers.mjs?v=990a4e50';
-import {dayLabel} from './lib.mjs?v=990a4e50';
-import {play,positions} from './player.mjs?v=990a4e50';
-import {attachPreview} from './preview.mjs?v=990a4e50';
-import {metaOf} from './wall.mjs?v=990a4e50';
+import {S,$,search} from './core.mjs?v=878034d5';
+import {openMenu} from './actions.mjs?v=878034d5';
+import {cardCover,fillPoster} from './covers.mjs?v=878034d5';
+import {dayLabel} from './lib.mjs?v=878034d5';
+import {play,positions} from './player.mjs?v=878034d5';
+import {attachPreview} from './preview.mjs?v=878034d5';
+import {renderFolders} from './folders.mjs?v=878034d5';
+import {metaOf} from './wall.mjs?v=878034d5';
 // ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
 const shelves=$('shelves');let shelfSig='',shelfObservers=[];
@@ -60,18 +61,18 @@ function stepRow(row,dir){const it=row.children[0]?.getBoundingClientRect().widt
   row.navUntil=Date.now()+700;row.scrollTo({left:cur+dir*n*it,behavior:'smooth'});}
 export function renderShelves(q=search.value.trim()){
   const on=S.mode==='home'&&!q&&!S.filter;
-  if(!on){shelves.hidden=true;return;}
+  const folders=renderFolders(q);
+  if(!on){shelves.hidden=true;$('allHead').hidden=true;return;}
   const pos=positions(),withFile=S.entries.filter(x=>x.driveItem);
   const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
   // Rebuild only when the set of videos or their resume points change. Titles and covers that arrive
   // while matching finishes are patched into the existing cards, so the row doesn't jump.
   const sig=JSON.stringify(cont.map(x=>[x.id,pos[x.driveItem.id].t]));
-  shelves.hidden=!cont.length;if(sig===shelfSig){patchShelves(cont);return;}shelfSig=sig;
+  shelves.hidden=!cont.length;$('allHead').hidden=!cont.length&&!folders;if(sig===shelfSig){patchShelves(cont);return;}shelfSig=sig;
   const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');const w=loopWidth(row);scroll[r.dataset.shelf]=w?(row.scrollLeft%w):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;
     return {date:dayLabel(new Date(p.at),true),progress:d?p.t/d:null};}));
-  const all=document.createElement('h2');all.className='shelf-h all-h';all.textContent='All Videos';parts.push(all);
   for(const o of shelfObservers)o.disconnect();shelfObservers=[];
   shelves.replaceChildren(...parts);
   for(const r of shelves.querySelectorAll('.shelf'))loopRow(r.querySelector('.shelf-row'),scroll[r.dataset.shelf]||0);}

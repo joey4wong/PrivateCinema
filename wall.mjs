@@ -1,15 +1,16 @@
 // The wall: cards, search, filter, sort, the top nav and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=990a4e50';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=990a4e50';
-import {fillPoster} from './covers.mjs?v=990a4e50';
-import {fmtSize} from './lib.mjs?v=990a4e50';
-import {tidyJavNames} from './library.mjs?v=990a4e50';
-import {durationSeconds} from './onedrive.mjs?v=990a4e50';
-import {play,paintResume,close} from './player.mjs?v=990a4e50';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=990a4e50';
-import {renderShelves,coverSig} from './shelf.mjs?v=990a4e50';
-import {parseGeneric} from './tpdb.mjs?v=990a4e50';
-import {parseFilename,seconds} from './vmg.mjs?v=990a4e50';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=878034d5';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=878034d5';
+import {fillPoster} from './covers.mjs?v=878034d5';
+import {closeTray,trayOpen} from './folders.mjs?v=878034d5';
+import {fmtSize,performerName} from './lib.mjs?v=878034d5';
+import {tidyJavNames} from './library.mjs?v=878034d5';
+import {durationSeconds} from './onedrive.mjs?v=878034d5';
+import {play,paintResume,close} from './player.mjs?v=878034d5';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=878034d5';
+import {renderShelves,coverSig} from './shelf.mjs?v=878034d5';
+import {parseGeneric} from './tpdb.mjs?v=878034d5';
+import {parseFilename,seconds} from './vmg.mjs?v=878034d5';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
@@ -27,10 +28,10 @@ export function scheduleRender(){if(renderTimer)return;renderTimer=setTimeout(()
 // covers, hover previews and focus in place. The item a card acts on is read from wrap._item, so a reused card
 // follows the newest item object after a listing refresh.
 const cardCache=new Map();
-function cardSig(item){const m=metaOf(item);
+export function cardSig(item){const m=metaOf(item);
   return JSON.stringify([item.title,coverSig(item),m.code,m.performers.slice(0,2),m.label,m.censored,m.date,m.size,item.driveItem?.name||'',
     !!(item.driveItem&&S.favs.has(item.driveItem.id)),S.filter?[S.filter.type,norm(S.filter.value)]:null]);}
-function buildCard(item){
+export function buildCard(item){
   const wrap=document.createElement('div');wrap.className='card-wrap';wrap.dataset.id=item.id;wrap._item=item;
   const card=document.createElement('button');card.className='card';card.type='button';card.setAttribute('aria-label',`Play ${item.title}`);
   const poster=document.createElement('div');poster.className='poster';fillPoster(item,poster);
@@ -87,7 +88,7 @@ pnav.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)s
 new ResizeObserver(moveInd).observe(pnav);document.fonts?.ready.then(moveInd);
 search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setMode('home');pnav.querySelector('[data-mode=home]').focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(S.filter)setFilter(null);});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(S.filter)setFilter(null);else if(trayOpen())closeTray();});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
 // ---- Card meta (performers · label · date · size), click a name/label to filter, sort ----
 const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
 let sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();S.filter=null;
@@ -100,12 +101,12 @@ function parseMeta(item){const s=item.scene,f=item.driveItem,name=f?.name||'';
   const date=s?.date||(name?(parseFilename(name).date||parseGeneric(name).date):'')||'';
   const code=s?.code||(name?javOf(name)?.code:'')||'';
   const censored=s?.site==='jav'&&typeof s.censored==='boolean'?s.censored:(code&&name?javOf(name)?.kind==='censored':null);
-  return {performers:s?.performers||[],label:s?.label||'',code,censored,date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
+  return {performers:[...new Set((s?.performers||[]).map(performerName))],label:s?.label||'',code,censored,date,duration:(f&&durationSeconds(f))||seconds(s?.runLength)||0,added:Date.parse(f?.createdDateTime||'')||0,size:Number(f?.size)||0};}
 function matchesQuery(item,q){if(!q)return true;const m=metaOf(item);
-  return [item.title,item.subtitle,m.label,m.code,...m.performers].filter(Boolean).join(' ').toLocaleLowerCase().includes(q);}
+  return [item.title,item.subtitle,m.label,m.code,...m.performers,...(item.scene?.performers||[])].filter(Boolean).join(' ').toLocaleLowerCase().includes(q);}
 function matchesFilter(item){if(!S.filter)return true;const m=metaOf(item),v=norm(S.filter.value);
   return S.filter.type==='label'?norm(m.label)===v:m.performers.some(p=>norm(p)===v);}
-function sortItems(list){const {key,dir}=sortState,index=new Map(S.entries.map((x,i)=>[x,i]));
+export function sortItems(list){const {key,dir}=sortState,index=new Map(S.entries.map((x,i)=>[x,i]));
   if(key==='random'){for(const x of list)if(!randRank.has(x.id))randRank.set(x.id,Math.random());return [...list].sort((a,b)=>randRank.get(a.id)-randRank.get(b.id));}
   const val=x=>{const m=metaOf(x);return key==='released'?(m.date?Date.parse(m.date+'T00:00:00Z')||0:0):key==='duration'?m.duration:m.added;};
   return [...list].sort((a,b)=>{const x=val(a),y=val(b);if(!x!==!y)return x?-1:1;return (x-y)*dir||index.get(a)-index.get(b);});}

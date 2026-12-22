@@ -1,17 +1,17 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=990a4e50';
-import {jm} from './library.mjs?v=990a4e50';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=990a4e50';
-import {listShare,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=990a4e50';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=990a4e50';
-import {renderShelves} from './shelf.mjs?v=990a4e50';
-import {render} from './wall.mjs?v=990a4e50';
+import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=878034d5';
+import {jm} from './library.mjs?v=878034d5';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=878034d5';
+import {listShare,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=878034d5';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=878034d5';
+import {renderShelves} from './shelf.mjs?v=878034d5';
+import {render} from './wall.mjs?v=878034d5';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 // Drop a video from Continue Watching: its resume point is forgotten, so it starts from the beginning next time.
 function forgetPos(id){const all=positions();if(!all[id])return;delete all[id];store.set(POS_KEY,all);
-  const c=document.querySelector(`.card-wrap[data-id="${CSS.escape(id)}"] .card`);if(c)paintResume(c,id);renderShelves();}
+  for(const c of document.querySelectorAll(`.card-wrap[data-id="${CSS.escape(id)}"] .card`))paintResume(c,id);renderShelves();}
 const DOWNLOAD='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // ---- Download the original file from OneDrive. Its download URL answers with Content-Disposition: attachment
 // and the real filename, so the browser saves it with its own download manager and the page stays put. ----

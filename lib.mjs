@@ -57,3 +57,11 @@ export function subtitlesFor(video,subs){const stem=String(video?.name||'').repl
   return list.map(s=>{const n=String(s.name).replace(/\.(srt|vtt)$/i,''),low=n.toLowerCase();
       if(low===stem)return {...s,...subtitleLanguage('')};if(low.startsWith(stem+'.'))return {...s,...subtitleLanguage(n.slice(stem.length+1))};return null;})
     .filter(Boolean).sort((a,b)=>rank(a)-rank(b));}
+// The same performer under two spellings (Japanese and English sources): one name everywhere.
+const SAME={'清野咲':'Saki Seino'};
+export const performerName=n=>SAME[n]||n;
+/** Performers with at least min videos, most videos first: [{key,name,items}]. */
+export function groupByPerformer(items,namesOf,min=3){const map=new Map();
+  for(const x of items){const seen=new Set();for(const n of namesOf(x)){const key=String(n).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+    if(!key||seen.has(key))continue;seen.add(key);if(!map.has(key))map.set(key,{key,name:n,items:[]});map.get(key).items.push(x);}}
+  return [...map.values()].filter(g=>g.items.length>=min).sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name));}
