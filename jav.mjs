@@ -73,6 +73,8 @@ const scene=(j,o)=>({site:'jav',ver:4,censored:j.kind==='censored',slug:j.code.t
 /** Returns {status:'matched'|'none'|'unsupported', scene?}. tpdbSearch(params) -> ThePornDB /jav results. */
 // Uncensored studios: ThePornDB's general scene index often has the cast. Its date search returns every scene of the
 // studio that day, so a result counts only when the studio and the (cleaned) title both match ours.
+// Japanese entries often have no gender (they list actresses); anyone marked as something other than female is dropped.
+const actresses=list=>(list||[]).filter(p=>/^(female)?$/i.test(p?.parent?.extras?.gender||'')).map(p=>p.name).filter(Boolean);
 async function uncensoredCast(sc,sceneSearch){
   if(!sceneSearch||!sc.title||sc.title===sc.code||!sc.date)return [];
   const want=low(sc.title).replace(/ /g,''),lab=low(sc.label).replace(/ /g,'');
@@ -80,7 +82,7 @@ async function uncensoredCast(sc,sceneSearch){
   const hit=list.filter(n=>{const site=low(n.site?.name).replace(/ /g,'');if(!site.includes(lab)&&!lab.includes(site))return false;
     const names=(n.performers||[]).map(p=>p.name);const t=low(cleanTitle(n.title,names).title).replace(/ /g,'');
     return t.length>=8&&(t===want||want.startsWith(t)||t.startsWith(want));});
-  return hit.length===1?(hit[0].performers||[]).map(p=>p.name).filter(Boolean):[];
+  return hit.length===1?actresses(hit[0].performers):[];
 }
 export async function findJavScene(filename,tpdbSearch,sceneSearch){
   const j=detectJav(filename);if(!j)return {status:'unsupported'};
@@ -90,7 +92,7 @@ export async function findJavScene(filename,tpdbSearch,sceneSearch){
     // Several releases share a code: the date in an already-renamed file picks one.
     const pick=hits.length>1&&named?hits.filter(n=>String(n.date).slice(0,10)===named.date):hits;
     if(pick.length===1){const n=pick[0],bg=n.background||{};
-      const c=cleanTitle(n.title,(n.performers||[]).map(p=>p.name).filter(Boolean),j.code);
+      const c=cleanTitle(n.title,actresses(n.performers),j.code);
       const fb=named?cleanTitle(named.title,c.performers):{title:''};
       return {status:'matched',scene:scene(j,{label:n.site?.name||named?.label,title:c.title||fb.title,date:String(n.date).slice(0,10),
         performers:c.performers,covers:[...aveCovers(j),n.image,bg.full,bg.large].filter(Boolean),jacket:true})};}

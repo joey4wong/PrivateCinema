@@ -1,15 +1,15 @@
 // The wall: cards, search, filter, sort, the top nav and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=24f72826';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=24f72826';
-import {fillPoster} from './covers.mjs?v=24f72826';
-import {fmtSize} from './lib.mjs?v=24f72826';
-import {tidyJavNames} from './library.mjs?v=24f72826';
-import {durationSeconds} from './onedrive.mjs?v=24f72826';
-import {play,paintResume,close} from './player.mjs?v=24f72826';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=24f72826';
-import {renderShelves,coverSig} from './shelf.mjs?v=24f72826';
-import {parseGeneric} from './tpdb.mjs?v=24f72826';
-import {parseFilename,seconds} from './vmg.mjs?v=24f72826';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=990a4e50';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=990a4e50';
+import {fillPoster} from './covers.mjs?v=990a4e50';
+import {fmtSize} from './lib.mjs?v=990a4e50';
+import {tidyJavNames} from './library.mjs?v=990a4e50';
+import {durationSeconds} from './onedrive.mjs?v=990a4e50';
+import {play,paintResume,close} from './player.mjs?v=990a4e50';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=990a4e50';
+import {renderShelves,coverSig} from './shelf.mjs?v=990a4e50';
+import {parseGeneric} from './tpdb.mjs?v=990a4e50';
+import {parseFilename,seconds} from './vmg.mjs?v=990a4e50';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}

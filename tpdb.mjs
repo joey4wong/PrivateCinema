@@ -1,7 +1,7 @@
 // ThePornDB lookup for labels outside Vixen Media Group, modelled on Peach's western lookup:
 // label + release date + scene words from the filename, one unique verified match or nothing.
 // The API token lives only in this browser's localStorage and is sent only to api.theporndb.net.
-import {words,seconds} from './vmg.mjs?v=24f72826';
+import {words,seconds} from './vmg.mjs?v=990a4e50';
 export const KEY='pc:tpdb:key';
 const NOISE=new Set(['xxx','4k','8k','2160p','1080p','720p','480p','uhd','fhd','hd','sd','hdr','web','dl','webdl','webrip','hevc','h264','h265','x264','x265','mp4','mkv','mov','m4v','60fps','30fps','prt','ktr']);
 const API='https://api.theporndb.net';
@@ -23,10 +23,12 @@ export function parseGeneric(name){
 }
 const contains=(hay,needle)=>needle.length>0&&hay.some((_,i)=>needle.every((w,k)=>hay[i+k]===w));
 const siteMatches=(label,site)=>{const a=words(site).join('');return label.length>=4&&a.length>=4&&(a.includes(label)||label.includes(a));};
+// Women only. The parent record holds the real gender; the per-site "extra" one is often wrong, so it is not used.
+export const women=list=>(list||[]).filter(p=>/^female$/i.test(p?.parent?.extras?.gender||'')).map(p=>p.name).filter(Boolean);
 function publicScene(n){
   const bg=n.background||{};
   return {site:'tpdb',label:n.site?.name||'',slug:String(n.id||n._id||n.slug||''),title:n.title,date:String(n.date||'').slice(0,10),
-    performers:(n.performers||[]).map(p=>p.name).filter(Boolean),runLength:'',poster:bg.large||bg.full||n.poster||n.image||'',
+    performers:women(n.performers),runLength:'',poster:bg.large||bg.full||n.poster||n.image||'',
     // Some "large" backgrounds are square canvases with the still padded in white; the card swaps to these when the poster is not landscape.
     posterAlt:[...new Set([bg.full,n.image,n.poster].filter(Boolean))],thumb:bg.small||bg.medium||n.poster||'',url:n.url||''};
 }

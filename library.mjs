@@ -1,15 +1,15 @@
 // Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,matchKey,store,pruneMatchCache} from './core.mjs?v=24f72826';
-import {syncFavs} from './actions.mjs?v=24f72826';
-import {pruneCovers} from './covercache.mjs?v=24f72826';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=24f72826';
-import {findJavScene} from './jav.mjs?v=24f72826';
-import {prettyLabel} from './lib.mjs?v=24f72826';
-import {signedIn} from './msauth.mjs?v=24f72826';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=24f72826';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=24f72826';
-import {findScene,parseFilename} from './vmg.mjs?v=24f72826';
-import {inApp,scheduleRender,render} from './wall.mjs?v=24f72826';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=990a4e50';
+import {syncFavs} from './actions.mjs?v=990a4e50';
+import {pruneCovers} from './covercache.mjs?v=990a4e50';
+import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=990a4e50';
+import {findJavScene} from './jav.mjs?v=990a4e50';
+import {prettyLabel} from './lib.mjs?v=990a4e50';
+import {signedIn} from './msauth.mjs?v=990a4e50';
+import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=990a4e50';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=990a4e50';
+import {findScene,parseFilename} from './vmg.mjs?v=990a4e50';
+import {inApp,scheduleRender,render} from './wall.mjs?v=990a4e50';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -37,6 +37,15 @@ function metaScene(file){const m=metaFor(file);if(m?.manual&&!m.code){// OnlyFan
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
   if(j&&typeof j.items==='object'){javMeta=j.items;store.set(JAV_META,javMeta);}}catch(e){debug('cinema-meta',e);}}
+// Cast of Western videos: the women-only list Vixen AutoNamer keeps in .conflux.json ({id:{name,performers}}).
+const CAST='pc:cast:v1';let castMap=null;const casts=()=>castMap||(castMap=store.get(CAST)||{});
+async function loadCast(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();if(!j||typeof j.items!=='object')return;
+  castMap=Object.fromEntries(Object.entries(j.items).filter(([,v])=>!v.code).map(([id,v])=>[id,{name:v.name,performers:v.performers||[]}]));store.set(CAST,castMap);}catch(e){debug('cast',e);}}
+function castFor(file){const map=casts();if(map[file?.id])return map[file.id].performers;const st=stemOf(file?.name);
+  return (st&&Object.values(map).find(v=>stemOf(v.name)===st)?.performers)||null;}
+// One-time cleanup: lookups saved before this version kept the full cast, men included.
+(()=>{const DONE='pc:cast:cleaned:v1';if(store.get(DONE))return;try{for(const k of Object.keys(localStorage)){if(!k.startsWith(CACHE))continue;
+  const v=store.get(k),r=v?.result;if(!r)continue;for(const s of [r.scene,...(r.candidates||[])])if(s&&s.site!=='jav')s.performers=[];store.set(k,v);}store.set(DONE,1);}catch(e){debug('cast cleanup',e);}})();
 function cachedMatch(file){const side=metaScene(file);if(side)return {status:'matched',scene:side};
   const v=store.get(matchKey(file));if(!v?.result||!v.t)return null;
   // Japanese files: only current JAV results count (older ones, or Western /scenes matches on the same date, are redone).
@@ -45,7 +54,7 @@ function cachedMatch(file){const side=metaScene(file);if(side)return {status:'ma
   if(v.result.status==='unsupported'&&tpdbKey()&&parseGeneric(file.name).label)return null;
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
   const ttl=v.result.status==='matched'?30*864e5:6e5;return Date.now()-v.t<ttl?v.result:null;}
-function applyScene(item,scene){item._meta=null;item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
+function applyScene(item,scene){if(scene.site!=='jav'&&scene.site!=='manual'){const c=castFor(item.driveItem);if(c)scene={...scene,performers:c};}item._meta=null;item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
   item.altPosters=local?[localArtFull(item.driveItem),scene.poster].filter(u=>u&&u!==local):[];item.poster=local||scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
 // Only for a tie the listing could not break. The share link's download.aspx is throttled per file (HTTP 429 for
@@ -127,7 +136,7 @@ export async function openLibrary({password,keys}){
   if(saved?.link===S.shareLink&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
   const shownCached=!!(saved?.link===S.shareLink&&S.entries.length);
   S.listing=listShare(S.shareLink);
-  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await loadJavMeta(S.driveItems.metaUrl);}
+  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}
   catch(e){if(!shownCached)throw e;render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
   finally{S.listing=null;}S.lastLoad=Date.now();
   store.set(LIST,{link:S.shareLink,items:S.driveItems.map(({'@content.downloadUrl':_,...rest})=>rest),artIds:S.artIds});

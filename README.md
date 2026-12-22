@@ -31,3 +31,7 @@ After one successful unlock, the browser keeps the derived AES keys as non-extra
 GitHub Pages is public. The password encrypts the share link, optional titles and posters, but is client-side protection rather than server authentication. Anyone who obtains the underlying anonymous OneDrive link can open it independently of this site. A strong password and keeping the link private are essential. `noindex` only discourages search engines.
 
 No media files are uploaded to the site. Test with `node --test tests/*.test.mjs`; the tests use fake media data.
+
+## Cast
+
+Only women are stored and shown. Western videos take their cast from `.conflux.json` in the shared folder (written by Vixen AutoNamer, women only); ThePornDB results are filtered by gender, and names from the official catalog (which has no gender) are used for matching but never kept.

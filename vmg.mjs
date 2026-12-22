@@ -37,12 +37,14 @@ export function parseFilename(name){
 }
 export const seconds=runLength=>{const p=String(runLength||'').split(':').map(Number);return p.length&&p.every(Number.isFinite)?p.reduce((a,n)=>a*60+n,0):0;};
 
+// The catalog lists the whole cast without gender, so names are used for matching only and never kept;
+// the cards take their (women-only) cast from .conflux.json, see library.mjs.
 function publicScene(node,site){
   const posters=(node.images?.poster||[]).filter(p=>{try{const u=new URL(p.src);return u.protocol==='https:'&&(u.hostname===`${site}.com`||u.hostname.endsWith(`.${site}.com`))&&Number.isFinite(p.width);}catch{return false;}});
   const best=posters.filter(p=>p.width<=1920).sort((a,b)=>b.width-a.width)[0]||posters.sort((a,b)=>a.width-b.width)[0];
   const small=posters.filter(p=>p.width>=600&&p.width<=800).sort((a,b)=>a.width-b.width)[0]||best;
   return {site,label:LABELS[site],slug:node.slug,title:node.title,date:String(node.releaseDate||'').slice(0,10),
-    performers:(node.models||[]).map(m=>m.name).filter(Boolean),runLength:node.runLength||'',
+    performers:[],runLength:node.runLength||'',
     poster:best?.src||'',thumb:small?.src||'',url:`https://www.${site}.com/videos/${encodeURIComponent(node.slug)}`};
 }
 

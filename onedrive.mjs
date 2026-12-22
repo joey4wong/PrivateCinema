@@ -38,11 +38,12 @@ export async function listShare(link){
   // Subfolders are listed in parallel; results keep folder order.
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
   // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
-  let metaUrl='';const coverUrls={},artUrls={},artFull={},artIds={},subs={};
+  let metaUrl='',castUrl='';const coverUrls={},artUrls={},artFull={},artIds={},subs={};
   async function walk(data,depth,covers=false){const out=[];
     while(data){const parts=[];
       for(const item of data.value||[]){
         if(depth===0&&item.file&&item.name==='.cinema-meta.json')metaUrl=item['@content.downloadUrl']||'';
+        if(depth===0&&item.file&&item.name==='.conflux.json')castUrl=item['@content.downloadUrl']||'';
         // Name-fanart.jpg next to a video (Infuse artwork written by Vixen AutoNamer): the card image for Name.mp4.
         // Cards use OneDrive's thumbnail CDN (same host as video thumbnails). Loading 60+ originals at once
         // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only a fallback.
@@ -59,7 +60,7 @@ export async function listShare(link){
     }
     return out;
   }
-  const list=await walk(first,0);list.metaUrl=metaUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;list.subs=subs;return list;
+  const list=await walk(first,0);list.metaUrl=metaUrl;list.castUrl=castUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;list.subs=subs;return list;
 }
 // Key that pairs a video with its Name-fanart.jpg: folder id + lower-case name stem, so two videos with the same
 // name in different subfolders never share a card image.
