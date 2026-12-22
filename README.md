@@ -35,3 +35,7 @@ No media files are uploaded to the site. Test with `node --test tests/*.test.mjs
 ## Cast
 
 Only women are stored and shown. Western videos take their cast from `.conflux.json` in the shared folder (written by Vixen AutoNamer, women only); ThePornDB results are filtered by gender, and names from the official catalog (which has no gender) are used for matching but never kept.
+
+## Performer folders
+
+Home shows a glass folder for each performer with three or more videos (newest three covers inside, favorites first). Clicking a folder opens a tray below the folder row, in place, with all of that performer's videos (six per row on desktop; on a phone the first six, then "Show all"). Click the folder again or press Esc to close. `?folders=0` hides the row.

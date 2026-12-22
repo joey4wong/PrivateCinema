@@ -1,12 +1,12 @@
 // Home: one glass folder per performer with three or more videos. A click opens a tray below the folder row, in place,
 // and the wall slides down; there is no second page. Hovering only lifts the covers a little.
-import {S,$,search} from './core.mjs?v=878034d5';
-import {fillPoster} from './covers.mjs?v=878034d5';
-import {groupByPerformer} from './lib.mjs?v=878034d5';
-import {stopPreview,previewingCard} from './preview.mjs?v=878034d5';
-import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=878034d5';
-import {paintResume} from './player.mjs?v=878034d5';
-const ON=new URLSearchParams(location.search).has('folders');
+import {S,$,search} from './core.mjs?v=a35e12d9';
+import {fillPoster} from './covers.mjs?v=a35e12d9';
+import {groupByPerformer} from './lib.mjs?v=a35e12d9';
+import {stopPreview,previewingCard} from './preview.mjs?v=a35e12d9';
+import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=a35e12d9';
+import {paintResume} from './player.mjs?v=a35e12d9';
+const ON=new URLSearchParams(location.search).get('folders')!=='0'; // ?folders=0 hides them
 const MIN=3,PHONE_LIMIT=6;
 const box=$('folders'),row=$('folderRow'),tray=$('tray'),phone=matchMedia('(max-width:600px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');
 const EASE='cubic-bezier(.2,.8,.2,1)';
@@ -38,7 +38,7 @@ export function renderFolders(q=search.value.trim()){
 const sigOf=g=>JSON.stringify([showAll,phone.matches,sortItems(g.items).map(cardSig)]);
 function fill(g){traySig=sigOf(g);const pc=previewingCard();if(pc&&tray.contains(pc))stopPreview();
   const list=sortItems(g.items),cut=phone.matches&&!showAll&&list.length>PHONE_LIMIT,shown=cut?list.slice(0,PHONE_LIMIT):list;
-  const wall=document.createElement('div');wall.className='tray-grid'+(g.items.length<5?' few':'');
+  const wall=document.createElement('div');wall.className='tray-grid';
   for(const x of shown){const w=buildCard(x);paintResume(w.querySelector('.card'),x.driveItem.id);wall.append(w);}
   const inner=document.createElement('div');inner.className='tray-in';inner.append(wall);
   if(cut){const more=document.createElement('button');more.type='button';more.className='tray-more';more.textContent=`Show all ${list.length}`;
