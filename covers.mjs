@@ -1,10 +1,10 @@
 // Card images: local fanart and cached covers first, then remote candidates with fallbacks.
-import {S} from './core.mjs?v=a35e12d9';
-import {coverNow,coverUrl} from './covercache.mjs?v=a35e12d9';
-import {decryptImage} from './crypto.mjs?v=a35e12d9';
-import {allowedUrl,posterCandidates} from './lib.mjs?v=a35e12d9';
-import {localArt} from './library.mjs?v=a35e12d9';
-import {artKey,thumbnail,imageKey} from './onedrive.mjs?v=a35e12d9';
+import {S} from './core.mjs?v=4596c1ec';
+import {coverNow,coverUrl} from './covercache.mjs?v=4596c1ec';
+import {decryptImage} from './crypto.mjs?v=4596c1ec';
+import {allowedUrl,posterCandidates} from './lib.mjs?v=4596c1ec';
+import {localArt} from './library.mjs?v=4596c1ec';
+import {artKey,thumbnail,imageKey} from './onedrive.mjs?v=4596c1ec';
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
   img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next)img.src=next;}
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
