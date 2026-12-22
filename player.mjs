@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=1d20ff13';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=1d20ff13';
-import {listShare,downloadUrl} from './onedrive.mjs?v=1d20ff13';
-import {stopPreview} from './preview.mjs?v=1d20ff13';
-import {renderShelves} from './shelf.mjs?v=1d20ff13';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=24f72826';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=24f72826';
+import {listShare,downloadUrl} from './onedrive.mjs?v=24f72826';
+import {stopPreview} from './preview.mjs?v=24f72826';
+import {renderShelves} from './shelf.mjs?v=24f72826';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -75,10 +75,14 @@ async function addSubtitles(el,file,version){
     else{el.append(tr);const hide=()=>{if(tr.track)tr.track.mode='disabled';};hide();tr.addEventListener('load',hide,{once:true});}
   }
 }
+// Player box takes the video's own shape (portrait too), sized to fit the window; --ar drives the CSS.
+const dialogBox=overlay.querySelector('.dialog');
+function fitShape(el){const set=()=>{const w=el.videoWidth,h=el.videoHeight;if(w&&h)dialogBox.style.setProperty('--ar',String(w/h));};
+  el.addEventListener('loadedmetadata',set);el.addEventListener('resize',set);}
 function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 export async function play(item){
   stopPreview();
-  const version=++S.loadVersion;S.current=item;$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
+  const version=++S.loadVersion;S.current=item;dialogBox.style.removeProperty('--ar');$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
   let file=item.driveItem;
   if(file&&!downloadUrl(file)){message('Loading player…');file=await withDownloadUrl(file);if(version!==S.loadVersion)return;}
   let url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
@@ -103,9 +107,9 @@ export async function play(item){
         el.play().catch(()=>{});
       }catch{if(version===S.loadVersion)message('Could not refresh this video from OneDrive.');}
     });
-    trackPlayback(el,file.id);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});addSubtitles(el,file,version);return;
+    trackPlayback(el,file.id);fitShape(el);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});addSubtitles(el,file,version);return;
   }
-  const el=newVideo();el.src=url;
+  const el=newVideo();fitShape(el);el.src=url;
   el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);S.player=el;addVolume(el);el.play().catch(()=>{});
 }
 // ---- Resume where you stopped, and playback speed ( < and > ). Kept in this browser. ----
@@ -140,7 +144,7 @@ document.addEventListener('keydown',e=>{
   store.set(RATE_KEY,r);S.player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>S.player?.__savePos?.());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)S.player?.__savePos?.();});
-export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(S.player){S.player.__savePos?.(true);S.player.pause?.();S.player.removeAttribute('src');for(const u of S.player.__subUrls||[])URL.revokeObjectURL(u);S.player=null;}host.replaceChildren();overlay.hidden=true;document.body.style.overflow='';renderShelves();}
+export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(S.player){S.player.__savePos?.(true);S.player.pause?.();S.player.removeAttribute('src');for(const u of S.player.__subUrls||[])URL.revokeObjectURL(u);S.player=null;}host.replaceChildren();dialogBox.style.removeProperty('--ar');overlay.hidden=true;document.body.style.overflow='';renderShelves();}
 // ---- Player keys: Space play/pause, Left/Right 10 s. Picture in picture button. ----
 const pipBtn=$('pip');
 function showPip(v){pipBtn.hidden=!((document.pictureInPictureEnabled&&v.requestPictureInPicture&&!v.disablePictureInPicture)||typeof v.webkitSetPresentationMode==='function');}
