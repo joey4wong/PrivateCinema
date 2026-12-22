@@ -1,11 +1,11 @@
 // Home: one glass folder per performer with three or more videos. A click opens a tray below the folder row, in place,
 // and the wall slides down; there is no second page. Hovering only lifts the covers a little.
-import {S,$,search} from './core.mjs?v=38ab95b5';
-import {fillPoster} from './covers.mjs?v=38ab95b5';
-import {groupByPerformer} from './lib.mjs?v=38ab95b5';
-import {stopPreview,previewingCard} from './preview.mjs?v=38ab95b5';
-import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=38ab95b5';
-import {paintResume} from './player.mjs?v=38ab95b5';
+import {S,$,search} from './core.mjs?v=5d2e5bdc';
+import {fillPoster} from './covers.mjs?v=5d2e5bdc';
+import {groupByPerformer} from './lib.mjs?v=5d2e5bdc';
+import {stopPreview,previewingCard} from './preview.mjs?v=5d2e5bdc';
+import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=5d2e5bdc';
+import {paintResume} from './player.mjs?v=5d2e5bdc';
 const ON=new URLSearchParams(location.search).get('folders')!=='0'; // ?folders=0 hides them
 const MIN=3,PHONE_LIMIT=6;
 const box=$('folders'),row=$('folderRow'),tray=$('tray'),phone=matchMedia('(max-width:600px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -72,4 +72,15 @@ export function closeTray(now=false){if(!openKey)return;const key=openKey;openKe
   const end=()=>{tray.hidden=true;tray.classList.remove('closing');tray.replaceChildren();};
   if(now){heightAnim?.cancel();heightAnim=null;end();return;}
   tray.classList.add('closing');grow(tray.getBoundingClientRect().height,0,end);}
+// Arrows: the same liquid-glass buttons as Continue Watching, shown once the folders no longer fit on screen.
+// The row has an end on both sides (no loop), so the arrow on a side with nothing left to show fades out.
+const track=$('folderTrack');
+for(const dir of [-1,1]){const b=document.createElement('button');b.type='button';b.className='shelf-nav '+(dir<0?'prev':'next');b.setAttribute('aria-label',dir<0?'Previous performers':'Next performers');
+  b.innerHTML=`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${dir<0?'M15 5.5 8.5 12 15 18.5':'M9 5.5 15.5 12 9 18.5'}" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  b.addEventListener('click',e=>{e.stopPropagation();const f=row.querySelector('.folder');if(!f)return;const step=f.offsetWidth+(parseFloat(getComputedStyle(row).columnGap)||0);
+    const n=Math.max(1,Math.floor((row.clientWidth-56)/step));row.scrollBy({left:dir*n*step,behavior:calm.matches?'auto':'smooth'});});track.append(b);}
+function navState(){const f=row.querySelector('.folder');if(f)track.style.setProperty('--nav-y',(f.offsetTop+f.offsetHeight/2)+'px');
+  const max=row.scrollWidth-row.clientWidth;track.classList.toggle('static',max<=1);
+  track.classList.toggle('at-start',row.scrollLeft<=1);track.classList.toggle('at-end',row.scrollLeft>=max-1);}
+row.addEventListener('scroll',navState,{passive:true});new ResizeObserver(navState).observe(row);new MutationObserver(navState).observe(row,{childList:true});
 phone.addEventListener('change',()=>{if(openKey)renderFolders();});
