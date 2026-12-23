@@ -1,15 +1,15 @@
 // Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=2e9a5d69';
-import {syncFavs} from './actions.mjs?v=2e9a5d69';
-import {pruneCovers} from './covercache.mjs?v=2e9a5d69';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=2e9a5d69';
-import {findJavScene} from './jav.mjs?v=2e9a5d69';
-import {prettyLabel} from './lib.mjs?v=2e9a5d69';
-import {signedIn} from './msauth.mjs?v=2e9a5d69';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=2e9a5d69';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=2e9a5d69';
-import {findScene,parseFilename} from './vmg.mjs?v=2e9a5d69';
-import {inApp,scheduleRender,render} from './wall.mjs?v=2e9a5d69';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=5636b89e';
+import {syncFavs} from './actions.mjs?v=5636b89e';
+import {pruneCovers} from './covercache.mjs?v=5636b89e';
+import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=5636b89e';
+import {findJavScene} from './jav.mjs?v=5636b89e';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=5636b89e';
+import {signedIn} from './msauth.mjs?v=5636b89e';
+import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=5636b89e';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=5636b89e';
+import {findScene,parseFilename} from './vmg.mjs?v=5636b89e';
+import {inApp,scheduleRender,render} from './wall.mjs?v=5636b89e';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -86,8 +86,10 @@ async function matchOne(item){
 export function tidyJavNames(){
   const key=n=>norm(n),known=new Map();
   for(const e of S.entries)for(const p of e.scene?.performers||[])if(e.scene.site!=='jav'||p.split(' ').length===2)known.set(key(p),p);
-  const order=new Map();for(const e of S.entries)for(const p of e.scene?.performers||[])order.set(key(p),(order.get(key(p))||0)+1);
-  const pick=p=>{const w=p.trim().split(/\s+/);if(w.length!==2)return p;const r=`${w[1]} ${w[0]}`;return (order.get(key(r))||0)>(order.get(key(p))||0)?r:p;};
+  const order=new Map();for(const e of S.entries)for(const p of (e.scene?.performers||[]).map(performerName))order.set(key(p),(order.get(key(p))||0)+1);
+  // A settled spelling (e.g. 清野咲 -> "Saki Seino") wins over its reversed form ("Seino Saki"), whatever the counts.
+  const pick=n=>{const p=performerName(n),w=p.trim().split(/\s+/);if(w.length!==2)return p;const r=`${w[1]} ${w[0]}`;
+    if(settledNames.has(r))return r;if(settledNames.has(p))return p;return (order.get(key(r))||0)>(order.get(key(p))||0)?r:p;};
   for(const e of S.entries){const s=e.scene;if(s?.site!=='jav')continue;
     s.performers=[...new Set(s.performers.map(pick))];
     if(!s.performers.length)for(const p of order.keys()){const name=[...known.values()].find(n=>key(n)===p);if(!name)continue;
