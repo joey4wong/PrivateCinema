@@ -12,7 +12,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.17";
+var VERSION = "1.0.18";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -293,6 +293,7 @@ async function buildLibrary(ctx, link) {
       seconds: v.video && v.video.duration > 0 ? Math.round(v.video.duration / 1000) : 0,
       quality: quality(v.video, v.name),
       codec: (v.video && v.video.fourCC) || "",
+      jacket: !!s.jacket, // DVD jacket (front + back) as the card art, from .cinema-meta.json
       backdrop: thumb(fan) || thumb(v),
       card: thumb(fan, true) || thumb(v, true),
       nfo: (nfo && nfo["@content.downloadUrl"]) || "",
@@ -381,6 +382,8 @@ function listItem(ctx, it, large) {
     ponflux: {
       code: it.code || undefined,
       performers: it.performers.slice(0, 2),
+      cast: it.performers.length > 2 ? it.performers : undefined, // full list (Ponflux performer folders)
+      jacket: it.jacket || undefined,
       label: it.label || undefined,
       censored: it.code && typeof it.censored === "boolean" ? it.censored : undefined,
       date: it.date || undefined,
