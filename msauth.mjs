@@ -94,7 +94,8 @@ export async function ownerDownloadUrl(driveId,itemId,{timeout=6000}={}){
 export function signOut({forgetAccount=false}={}){localStorage.removeItem(TOKENS);if(forgetAccount)localStorage.removeItem(HINT);}
 
 // ---- Sign-in in a small pop-up window: the page stays where it is, the window closes itself. ----
-// Used by the Sign in button on desktop (library.mjs) and by Delete when the sign-in has run out (actions.mjs).
+// Only when the hidden-frame sign-in below cannot do it (Microsoft needs the user, or no account remembered yet).
+// The browser may open it as a full-size window, so it is the fallback, not the first try.
 // The window has to be opened straight from the click (browsers block pop-ups opened later),
 // so callers check needsSignIn() synchronously and open the window before any await.
 const POPUP='pc:ms:popup',POPUP_RESULT='pc:ms:popup-result';
@@ -114,6 +115,22 @@ async function popupUrl(group,interactive,retried=false){
   if(hint&&!interactive)q.set('login_hint',hint);
   return `${AUTH}/authorize?${q}`;
 }
+// Silent sign-in in a hidden frame: no window, no page change. Works while Microsoft still knows the account and lets
+// its sign-in cookies be used inside a frame (tested 2026-12-24 in the owner's browser: tokens in 1.5 s). Resolves true
+// once fresh tokens are stored, false when Microsoft needs the user or nothing came back in time.
+export const canSignInSilently=()=>!!localStorage.getItem(HINT);
+export async function signInFrame({timeout=8000}={}){
+  if(!canSignInSilently())return false;
+  const group=b64url(crypto.getRandomValues(new Uint8Array(12)));localStorage.removeItem(POPUP_RESULT);
+  const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.tabIndex=-1;
+  f.style.cssText='position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+  f.src=await popupUrl(group,false);document.body.append(f);
+  return new Promise(resolve=>{let over=false;
+    const finish=ok=>{if(over)return;over=true;clearInterval(iv);clearTimeout(limit);removeEventListener('storage',onStore);f.remove();resolve(ok);};
+    const check=()=>{const r=load(POPUP_RESULT);if(!r||r.group!==group)return;localStorage.removeItem(POPUP_RESULT);finish(!!r.ok);};
+    const onStore=e=>{if(e.key===POPUP_RESULT)check();};addEventListener('storage',onStore);
+    const iv=setInterval(check,150);const limit=setTimeout(()=>finish(false),timeout);});
+}
 // Resolves once the pop-up has stored fresh tokens; rejects (cancelled:true) if the user closes it.
 export async function signInPopup(win,{interactive=false}={}){
   const group=b64url(crypto.getRandomValues(new Uint8Array(12)));localStorage.removeItem(POPUP_RESULT);
@@ -127,13 +144,16 @@ export async function signInPopup(win,{interactive=false}={}){
       if(closed){if(++closedFor>=6)finish(false,Object.assign(new Error('Sign-in window was closed.'),{cancelled:true}));}else closedFor=0;},500);
     const limit=setTimeout(()=>finish(false,Object.assign(new Error('Sign-in timed out.'),{cancelled:true})),5*60*1000);});
 }
-// Runs inside the pop-up after Microsoft sends it back here: exchange the code, report, close.
+// Runs inside the pop-up (or the hidden frame) after Microsoft sends it back here: exchange the code, report, close.
 async function finishPopup(q,popup){
+  let framed=false;try{framed=window.top!==window;}catch{framed=true;}
   history.replaceState(null,'',REDIRECT());localStorage.removeItem(POPUP);
   const report=r=>localStorage.setItem(POPUP_RESULT,JSON.stringify({group:popup.group,...r}));
   try{
     if(q.has('error')){
       if(popup.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(q.get('error'))){
+        // Microsoft's own page refuses to be shown in a frame: the page that started this opens a window instead.
+        if(framed)throw new Error('Microsoft needs you to sign in.');
         location.assign(await popupUrl(popup.group,true,popup.retried));return {popup:true,redirecting:true};}
       // Microsoft's own hiccups (server_error): try once more inside the pop-up, as the full-page sign-in does.
       if(!popup.retried&&/server_error|temporarily_unavailable/.test(q.get('error'))){
@@ -142,7 +162,7 @@ async function finishPopup(q,popup){
     await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:popup.verifier});
     report({ok:true});
   }catch(e){report({ok:false,error:e?.message||'Sign-in failed.'});}
-  setTimeout(()=>window.close(),150);return {popup:true};
+  if(!framed)setTimeout(()=>window.close(),150);return {popup:true};
 }
 
 // ---- Companion files: Name.nfo, Name.jpg, Name-fanart.jpg (and subtitles) next to Name.mp4, its

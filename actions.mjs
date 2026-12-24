@@ -1,11 +1,11 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=484bd392';
-import {jm} from './library.mjs?v=484bd392';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=484bd392';
-import {listLibrary,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=484bd392';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=484bd392';
-import {renderShelves} from './shelf.mjs?v=484bd392';
-import {render} from './wall.mjs?v=484bd392';
+import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=502d029f';
+import {jm} from './library.mjs?v=502d029f';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=502d029f';
+import {listLibrary,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=502d029f';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=502d029f';
+import {renderShelves} from './shelf.mjs?v=502d029f';
+import {render} from './wall.mjs?v=502d029f';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -30,12 +30,15 @@ S.afterOpen=null;
 export function toast(text,action){let n=document.getElementById('toast');if(!n){n=document.createElement('div');n.id='toast';n.className='toast';n.setAttribute('role','status');document.body.append(n);}
   const label=document.createElement('span');label.textContent=text;n.replaceChildren(label);
   if(action){const b=document.createElement('button');b.type='button';b.textContent=action.label;b.addEventListener('click',()=>{n.classList.remove('show');action.run();});n.append(b);}n.classList.remove('show');void n.offsetWidth;n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),action?6000:3200);}
-// Sign in through a small pop-up (opened straight from the click so it isn't blocked), then run next().
-function signInThen(next,{interactive=false}={}){
-  const win=openSignInWindow();
+// Sign in, then run next(): a hidden frame first (no window), Microsoft's window only when it needs the user or a
+// different account was asked for. Without a remembered account the window opens straight from the click.
+async function signInThen(next,{interactive=false}={}){
+  let win=null;
+  if(!interactive&&canSignInSilently()){toast('Signing in…');if(await signInFrame()){next();return;}}
+  win=openSignInWindow();
   if(!win){toast('Pop-up blocked. Allow pop-ups for this site, then delete again.');return;}
-  toast('Sign in to Microsoft in the small window…');
-  signInPopup(win,{interactive}).then(next,e=>{try{win.close();}catch{}toast(e?.cancelled?'Sign-in cancelled. Nothing was deleted.':`${e?.message||'Sign-in failed.'} Nothing was deleted.`);});
+  toast('Sign in to Microsoft in the window…');
+  signInPopup(win,{interactive:true}).then(next,e=>{try{win.close();}catch{}toast(e?.cancelled?'Sign-in cancelled. Nothing was deleted.':`${e?.message||'Sign-in failed.'} Nothing was deleted.`);});
 }
 export async function removeVideo(item,wrap){
   const file=item.driveItem;if(!file||S.deleted.has(file.id))return;
