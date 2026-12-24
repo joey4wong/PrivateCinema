@@ -1,14 +1,14 @@
 // Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=502d029f';
-import {syncFavs} from './actions.mjs?v=502d029f';
-import {pruneCovers} from './covercache.mjs?v=502d029f';
-import {findJavScene} from './jav.mjs?v=502d029f';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=502d029f';
-import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=502d029f';
-import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=502d029f';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=502d029f';
-import {findScene,parseFilename} from './vmg.mjs?v=502d029f';
-import {inApp,scheduleRender,render} from './wall.mjs?v=502d029f';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=b41963d5';
+import {syncFavs} from './actions.mjs?v=b41963d5';
+import {pruneCovers} from './covercache.mjs?v=b41963d5';
+import {findJavScene} from './jav.mjs?v=b41963d5';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=b41963d5';
+import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=b41963d5';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=b41963d5';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=b41963d5';
+import {findScene,parseFilename} from './vmg.mjs?v=b41963d5';
+import {inApp,scheduleRender,render} from './wall.mjs?v=b41963d5';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -118,9 +118,13 @@ export async function openLibrary(){
     if(!S.metadataConnected){const hit=cachedMatch(file);if(hit){item.match=hit;item.cached=true;if(hit.status==='matched')applyScene(item,hit.scene);}}
     return item;
   });$('unlock').hidden=true;inApp(true);render();};
-  // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
+  // Signed in: show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
+  // Also right after a sign-in from the sign-in screen: before 2026-12-24 the room stayed dark on "Signing in…" for
+  // 7-8 s while Graph listed every folder, although the listing was already saved here.
   const saved=store.get(LIST);
-  if(saved?.link===S.source&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
+  if(signedIn()){
+    if(saved?.link===S.source&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
+    else if(S.driveItems.length&&!$('unlock').hidden)build();}
   const shownCached=!!(saved?.link===S.source&&S.entries.length);
   S.listing=listLibrary();
   try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}

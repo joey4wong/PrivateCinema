@@ -1,6 +1,6 @@
 // Reads the library folder from the owner's OneDrive through Microsoft Graph, signed in (msauth.mjs).
 // No share link and no anonymous token: only the signed-in owner can list or play anything.
-import {accessToken} from './msauth.mjs?v=502d029f';
+import {accessToken} from './msauth.mjs?v=b41963d5';
 const GRAPH='https://graph.microsoft.com/v1.0';
 // The library folder ("Vixen" in the owner's OneDrive). An item id survives renames and moves.
 export const LIBRARY={drive:'7425753D42513F15',id:'7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095'};
