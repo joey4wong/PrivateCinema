@@ -94,6 +94,7 @@ export async function ownerDownloadUrl(driveId,itemId,{timeout=6000}={}){
 export function signOut({forgetAccount=false}={}){localStorage.removeItem(TOKENS);if(forgetAccount)localStorage.removeItem(HINT);}
 
 // ---- Sign-in in a small pop-up window: the page stays where it is, the window closes itself. ----
+// Used by the Sign in button on desktop (library.mjs) and by Delete when the sign-in has run out (actions.mjs).
 // The window has to be opened straight from the click (browsers block pop-ups opened later),
 // so callers check needsSignIn() synchronously and open the window before any await.
 const POPUP='pc:ms:popup',POPUP_RESULT='pc:ms:popup-result';
@@ -102,12 +103,12 @@ export function needsSignIn(){const t=load(TOKENS);if(!t?.access||sessionOver(t)
   return !t.refresh;}
 export function openSignInWindow(){const w=480,h=640,x=Math.max(0,(screenX||0)+((outerWidth||w)-w)/2),y=Math.max(0,(screenY||0)+((outerHeight||h)-h)/2);
   try{return window.open('about:blank','pc-signin',`popup,width=${w},height=${h},left=${Math.round(x)},top=${Math.round(y)}`);}catch{return null;}}
-async function popupUrl(group,interactive){
+async function popupUrl(group,interactive,retried=false){
   const verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
   const state=b64url(crypto.getRandomValues(new Uint8Array(16)));
   const hint=localStorage.getItem(HINT)||'';const silent=!interactive&&!!hint;
-  localStorage.setItem(POPUP,JSON.stringify({verifier,state,silent,group}));
+  localStorage.setItem(POPUP,JSON.stringify({verifier,state,silent,group,interactive,retried}));
   const q=new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:REDIRECT(),scope:SCOPES,
     code_challenge:challenge,code_challenge_method:'S256',state,prompt:silent?'none':'select_account'});
   if(hint&&!interactive)q.set('login_hint',hint);
@@ -133,7 +134,10 @@ async function finishPopup(q,popup){
   try{
     if(q.has('error')){
       if(popup.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(q.get('error'))){
-        location.assign(await popupUrl(popup.group,true));return {popup:true,redirecting:true};}
+        location.assign(await popupUrl(popup.group,true,popup.retried));return {popup:true,redirecting:true};}
+      // Microsoft's own hiccups (server_error): try once more inside the pop-up, as the full-page sign-in does.
+      if(!popup.retried&&/server_error|temporarily_unavailable/.test(q.get('error'))){
+        location.assign(await popupUrl(popup.group,!!popup.interactive,true));return {popup:true,redirecting:true};}
       throw new Error(q.get('error_description')?.split('\n')[0]||'Sign-in was cancelled.');}
     await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:popup.verifier});
     report({ok:true});

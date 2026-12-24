@@ -44,8 +44,11 @@ window.hallway=(()=>{
   const q=new URLSearchParams(location.search);
   if(q.has('code')||q.has('error')){
     let record=null;try{record=JSON.parse(store.getItem(key));}catch{}
-    log('callback',{record,hist:history.length,vis:document.visibilityState,reduced:reduced.matches,nav:performance.getEntriesByType('navigation')[0]?.type});
-    if(record&&Date.now()-record.at<15000)resume(record);
+    // Inside the sign-in pop-up the lamps stay with the page that opened it: the pop-up only stores tokens and closes.
+    let popup=null;try{popup=JSON.parse(localStorage.getItem('pc:ms:popup'));}catch{}
+    const inPopup=!!popup&&popup.state===q.get('state');
+    log('callback',{record,hist:history.length,vis:document.visibilityState,reduced:reduced.matches,nav:performance.getEntriesByType('navigation')[0]?.type,popup:inPopup});
+    if(!inPopup&&record&&Date.now()-record.at<15000)resume(record);
   }else{if(store.getItem(key))clear('load without code');}
   addEventListener('pagehide',()=>{if(gate.classList.contains('lights-out')){save();log('pagehide',Math.round(progress()));}});
   addEventListener('pageshow',e=>{if(e.persisted)clear('back-forward cache');});
