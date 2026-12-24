@@ -481,5 +481,48 @@ html.app .card-title{color:#2a2724}
 /* Performer row arrows (shared .shelf-nav look); the arrow on a side with nothing more to show fades out. */
 .folder-track.at-start .shelf-nav.prev,.folder-track.at-end .shelf-nav.next{opacity:0!important;pointer-events:none!important}
 .folder-track .shelf-nav.prev{left:-10px}.folder-track .shelf-nav.next{right:-10px}
-/* sign-in gate: the glass pill is the button */
-.glass.signin{cursor:pointer}.signin-label{position:relative;flex:1;min-width:0;color:rgba(255,232,242,.9);font-size:16px;letter-spacing:.01em;user-select:none}.glass.signin .go{background:linear-gradient(135deg,rgba(255,190,220,.75),rgba(224,112,159,.55));color:#2a0f1c}
+/* ---------- Sign-in screen: In the Mood for Love hallway (login-bg.jpg, 1790x1080, black bars cropped) ----------
+   Computer: the still covers the screen, bottom-aligned and centred on her feet (54% across, 91% down); a small glass
+   pill sits on the floor under her feet. Phone: the still fills the top 68%, a glass card sits at the bottom. */
+.gate{display:block;padding:0;background:#0d0506;color:#fff;
+  --ar:1.6574;--W:max(100vw,calc(100vh*var(--ar)));--H:max(100vh,calc(100vw/var(--ar)))}
+.gate-stage{position:absolute;bottom:0;width:var(--W);height:var(--H);left:clamp(calc(100vw - var(--W)),calc(50vw - var(--W)*.54),0px)}
+.gate-bg{position:absolute;inset:0;background:#1a0807 url(./login-bg.jpg) center/100% 100% no-repeat;transform-origin:54% 91%;animation:gateDrift 40s ease-in-out infinite alternate}
+@keyframes gateDrift{to{transform:scale(1.05)}}
+.gate-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(110% 85% at 54% 70%,transparent 50%,rgba(0,0,0,.6) 100%),linear-gradient(180deg,transparent 80%,rgba(6,2,2,.55) 100%)}
+.gate-grain{position:fixed;inset:0;z-index:2;opacity:.12;mix-blend-mode:overlay;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.gate-card{position:absolute;z-index:3;left:54%;bottom:calc(var(--H)*.045 - 23px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;height:46px;padding:0 5px 0 7px;border-radius:999px;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(44,16,16,.5),rgba(20,7,7,.62));-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  border:1px solid rgba(255,214,196,.14);box-shadow:inset 0 1px 0 rgba(255,235,225,.1),0 14px 34px rgba(0,0,0,.5);animation:gatePillIn .9s cubic-bezier(.2,.8,.2,1) .2s both}
+@keyframes gatePillIn{from{opacity:0;transform:translate(-50%,8px)}}
+.gate-brand{display:flex;align-items:center;gap:10px}
+.gate-mark{width:32px;height:32px;border-radius:9px;box-shadow:0 6px 16px rgba(209,25,110,.35)}
+.gate-name{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:20px;letter-spacing:.01em;margin-right:4px}
+.gate-lead,.gate-rule,.gate-note{display:none}
+.gate-ms{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 15px 0 13px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:#1b1b1b;font:600 13.5px Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 6px 16px rgba(0,0,0,.3);transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s}
+.gate-ms:hover{transform:translateY(-1px)}
+.gate-ms:focus-visible{outline:2px solid rgba(255,214,196,.85);outline-offset:3px}
+.gate-ms:disabled{cursor:default;transform:none;opacity:.92}
+.gate-mslogo{width:15px;height:15px;flex:none}
+.gate-spin{display:none;width:14px;height:14px;flex:none;border-radius:50%;border:2px solid rgba(0,0,0,.18);border-top-color:#1b1b1b;animation:spin .8s linear infinite}
+.gate-ms.busy .gate-mslogo{display:none}.gate-ms.busy .gate-spin{display:block}
+#unlockError{position:absolute;top:auto;bottom:calc(100% + 12px);left:50%;right:auto;transform:translateX(-50%);margin:0;white-space:nowrap;text-align:center;font-size:13px;color:#ffd2c4;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#unlockError:empty{display:none}
+@media (prefers-reduced-motion:reduce){.gate-bg,.gate-card{animation:none}}
+@media (max-width:640px){
+  .gate-stage{inset:0;width:auto;height:auto;left:0}
+  .gate-bg{background-size:auto 68vh;background-position:57% 0;background-color:#0d0506;animation:none}
+  .gate-shade{background:linear-gradient(180deg,rgba(8,3,3,0) 0%,rgba(8,3,3,0) 46%,rgba(13,5,6,.7) 60%,#0d0506 68%),radial-gradient(140% 70% at 50% 30%,transparent 55%,rgba(0,0,0,.5) 100%)}
+  .gate-card{position:fixed;left:50%;bottom:16px;width:min(380px,calc(100vw - 40px));height:auto;display:block;padding:24px 22px 18px;border-radius:28px;text-align:center;white-space:normal;animation:none;
+    background:linear-gradient(180deg,rgba(40,14,14,.6),rgba(18,6,6,.75));-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
+    border-color:rgba(255,214,196,.13);box-shadow:inset 0 1px 0 rgba(255,235,225,.10),0 40px 90px rgba(0,0,0,.55)}
+  .gate-brand{display:block}
+  .gate-mark{display:block;width:48px;height:48px;margin:0 auto 12px;border-radius:13px;box-shadow:0 12px 30px rgba(209,25,110,.35)}
+  .gate-name{display:block;margin:0;font-size:32px;line-height:1}
+  .gate-lead{display:block;margin:8px 0 18px;font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:500;font-size:17px;color:rgba(255,226,214,.78)}
+  .gate-ms{width:100%;height:52px;gap:12px;border-radius:14px;font-size:16px;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 12px 28px rgba(0,0,0,.35)}
+  .gate-mslogo{width:20px;height:20px}.gate-spin{width:18px;height:18px}
+  .gate-rule{display:block;width:28px;height:1px;margin:16px auto 0;background:rgba(255,214,196,.25)}
+  .gate-note{display:block;margin:12px 0 0;font-size:12.5px;line-height:1.5;color:rgba(255,226,214,.55)}
+  #unlockError{position:static;transform:none;white-space:normal;margin:10px 0 0}
+}
