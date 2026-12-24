@@ -8,7 +8,7 @@ const REDIRECT=()=>location.origin+location.pathname;
 const b64url=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const load=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}};
 
-// Microsoft gives browser apps a refresh token that lasts only 24 hours, so a daily re-sign-in is normal.
+// Microsoft's browser refresh token lasts 24 hours, but this site ends a sign-in after 2 hours anyway (SESSION_MS).
 // It is done silently first (prompt=none for the account used last time); only if Microsoft needs
 // the user does it fall back to the account picker.
 const HINT='pc:ms:hint';
@@ -55,15 +55,20 @@ export async function finishSignIn(){
   return {pending};
 }
 let refreshing=null;
+// A sign-in lasts 2 hours (the owner's choice), counted from the last Microsoft sign-in, not from token refreshes.
+// After that the tokens are dropped and the site asks for a sign-in again.
+export const SESSION_MS=2*3600*1000;
+const sessionOver=t=>!t?.at||Date.now()-t.at>SESSION_MS;
 export async function accessToken(){
   const t=load(TOKENS);if(!t?.access)return null;
+  if(sessionOver(t)){localStorage.removeItem(TOKENS);return null;}
   if(t.exp>Date.now())return t.access;
   if(!t.refresh){localStorage.removeItem(TOKENS);return null;}
   refreshing||=tokenRequest({grant_type:'refresh_token',refresh_token:t.refresh})
     .catch(()=>{localStorage.removeItem(TOKENS);return null;}).finally(()=>{refreshing=null;});
   return refreshing;
 }
-export const signedIn=()=>!!load(TOKENS)?.access;
+export const signedIn=()=>{const t=load(TOKENS);return !!t?.access&&!sessionOver(t);};
 // The anonymous share link's download.aspx URL is throttled per file by OneDrive: whole-file requests
 // (Range: bytes=0-, what <video> sends first) get HTTP 429 for about an hour (seen 2026-12-14 on 28 of 64 files).
 // When the owner is signed in, Graph's own download URL is not affected, so playback uses it first.
@@ -79,9 +84,9 @@ export function signOut({forgetAccount=false}={}){localStorage.removeItem(TOKENS
 // The window has to be opened straight from the click (browsers block pop-ups opened later),
 // so callers check needsSignIn() synchronously and open the window before any await.
 const POPUP='pc:ms:popup',POPUP_RESULT='pc:ms:popup-result';
-// True when deleting would hit Microsoft's sign-in: no tokens, or the 24-hour refresh token has run out.
-export function needsSignIn(){const t=load(TOKENS);if(!t?.access)return true;if(t.exp>Date.now()+60000)return false;
-  if(!t.refresh)return true;return !t.at||Date.now()-t.at>23*3600*1000;}
+// True when deleting would hit Microsoft's sign-in: no tokens, or the 2-hour sign-in has run out.
+export function needsSignIn(){const t=load(TOKENS);if(!t?.access||sessionOver(t))return true;if(t.exp>Date.now()+60000)return false;
+  return !t.refresh;}
 export function openSignInWindow(){const w=480,h=640,x=Math.max(0,(screenX||0)+((outerWidth||w)-w)/2),y=Math.max(0,(screenY||0)+((outerHeight||h)-h)/2);
   try{return window.open('about:blank','pc-signin',`popup,width=${w},height=${h},left=${Math.round(x)},top=${Math.round(y)}`);}catch{return null;}}
 async function popupUrl(group,interactive){
