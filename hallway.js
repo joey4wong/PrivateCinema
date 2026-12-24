@@ -9,11 +9,17 @@ window.hallway=(()=>{
   const gate=document.getElementById('unlock'),bg=gate.querySelector('.gate-bg');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let offset=0,t0=0,scale=1,ready=Promise.resolve();
+  // Small diagnostic trail (visual timings only, no sign-in data), read back when the effect misbehaves.
+  const V=(document.currentScript?.src.split('v=')[1])||'?';
+  const log=(ev,x)=>{try{const a=JSON.parse(localStorage.getItem('pc:hallway:log')||'[]');a.push([Date.now(),V,ev,x??null]);localStorage.setItem('pc:hallway:log',JSON.stringify(a.slice(-40)));}catch{}};
+  // localStorage, not sessionStorage: the page Microsoft sends back can open in another tab or app window.
+  const store=localStorage;
   const progress=()=>t0?Math.min(END,offset+performance.now()-t0):offset;
-  const save=()=>{try{sessionStorage.setItem(key,JSON.stringify({from:Math.round(progress()),scale,at:Date.now()}))}catch{}};
-  function clear(){
+  const save=()=>{try{store.setItem(key,JSON.stringify({from:Math.round(progress()),scale,at:Date.now()}))}catch{}};
+  function clear(why){
+    if(why)log('clear',why);
     offset=0;t0=0;gate.classList.remove('lights-out','hall-hold');gate.removeAttribute('aria-busy');
-    try{sessionStorage.removeItem(key)}catch{}
+    try{store.removeItem(key)}catch{}
   }
   function play(from,zoom,hold){
     if(reduced.matches)return;
@@ -31,23 +37,28 @@ window.hallway=(()=>{
     play(Math.max(0,Math.min(END,record.from||0)),record.scale||1,true);
     const decode=src=>{const i=new Image();i.src=src;return i.decode().catch(()=>{});};
     const pics=['./login-bg.jpg',...[...gate.querySelectorAll('.hall-plates i')].map(i=>i.style.getPropertyValue('--plate').replace(/^url\(|\)$/g,''))];
+    const r0=performance.now();log('resume',{from:record.from,age:Date.now()-record.at,hist:history.length,vis:document.visibilityState});
     ready=Promise.race([Promise.all(pics.map(decode)),new Promise(r=>setTimeout(r,500))]).then(()=>{
-      t0=performance.now();gate.classList.remove('hall-hold');});
+      t0=performance.now();gate.classList.remove('hall-hold');log('ready',Math.round(t0-r0));});
   }
   const q=new URLSearchParams(location.search);
   if(q.has('code')||q.has('error')){
-    try{const record=JSON.parse(sessionStorage.getItem(key));if(record&&Date.now()-record.at<15000)resume(record);}catch{}
-  }else clear();
-  addEventListener('pagehide',()=>{if(gate.classList.contains('lights-out'))save();});
-  addEventListener('pageshow',e=>{if(e.persisted)clear();});
+    let record=null;try{record=JSON.parse(store.getItem(key));}catch{}
+    log('callback',{record,hist:history.length,vis:document.visibilityState,reduced:reduced.matches,nav:performance.getEntriesByType('navigation')[0]?.type});
+    if(record&&Date.now()-record.at<15000)resume(record);
+  }else{if(store.getItem(key))clear('load without code');}
+  addEventListener('pagehide',()=>{if(gate.classList.contains('lights-out')){save();log('pagehide',Math.round(progress()));}});
+  addEventListener('pageshow',e=>{if(e.persisted)clear('back-forward cache');});
   return {
-    begin(){try{const t=getComputedStyle(bg).transform;play(0,t==='none'?1:new DOMMatrixReadOnly(t).a,false);save();}catch{clear();}},
+    begin(){try{const t=getComputedStyle(bg).transform;play(0,t==='none'?1:new DOMMatrixReadOnly(t).a,false);save();
+      log('begin',{reduced:reduced.matches,vis:document.visibilityState,hist:history.length,lit:gate.classList.contains('lights-out'),anims:document.getAnimations().filter(a=>a.animationName?.startsWith('hall')).length});}
+      catch(e){log('begin failed',String(e));clear();}},
     clear,
     // Called once the sign-in has finished: wait for the remaining lamps, so the library opens in the dark.
     async finish(){
       if(!gate.classList.contains('lights-out'))return;
-      await ready;const left=END-progress();
+      await ready;const left=END-progress();log('finish',Math.round(left));
       if(left>0)await new Promise(r=>setTimeout(r,Math.min(left,END)));
-      try{sessionStorage.removeItem(key)}catch{}
+      try{store.removeItem(key)}catch{}
     }};
 })();

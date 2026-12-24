@@ -1,14 +1,14 @@
 // Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=7662145b';
-import {syncFavs} from './actions.mjs?v=7662145b';
-import {pruneCovers} from './covercache.mjs?v=7662145b';
-import {findJavScene} from './jav.mjs?v=7662145b';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=7662145b';
-import {signedIn,signIn} from './msauth.mjs?v=7662145b';
-import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=7662145b';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=7662145b';
-import {findScene,parseFilename} from './vmg.mjs?v=7662145b';
-import {inApp,scheduleRender,render} from './wall.mjs?v=7662145b';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=b6fc1a81';
+import {syncFavs} from './actions.mjs?v=b6fc1a81';
+import {pruneCovers} from './covercache.mjs?v=b6fc1a81';
+import {findJavScene} from './jav.mjs?v=b6fc1a81';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=b6fc1a81';
+import {signedIn,signIn} from './msauth.mjs?v=b6fc1a81';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=b6fc1a81';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=b6fc1a81';
+import {findScene,parseFilename} from './vmg.mjs?v=b6fc1a81';
+import {inApp,scheduleRender,render} from './wall.mjs?v=b6fc1a81';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -135,12 +135,12 @@ export async function openLibrary(){
   if(!S.metadataConnected)enrich();
 }
 // The sign-in screen: one glass pill that sends the user to Microsoft (silently when Microsoft still knows them).
-export function showSignIn(message=''){window.hallway?.clear();$('unlock').hidden=false;inApp(false);$('unlockError').textContent=message;setBusy(false);}
+export function showSignIn(message=''){window.hallway?.clear('sign-in screen: '+message);$('unlock').hidden=false;inApp(false);$('unlockError').textContent=message;setBusy(false);}
 // The button while Microsoft is loading: spinner instead of the logo, "Signing in…".
 function setBusy(on){const b=$('unlockBtn');b.disabled=on;b.classList.toggle('busy',on);$('unlockLabel').textContent=on?'Signing in…':'Sign in with Microsoft';}
 $('unlockForm').addEventListener('submit',e=>{e.preventDefault();$('unlockError').textContent='';setBusy(true);window.hallway?.begin();sessionStorage.removeItem('pc:ms:retried');
   // No account picker: Microsoft sends the browser straight back when it still knows the account (msauth.mjs).
-  signIn(null).catch(()=>{window.hallway?.clear();setBusy(false);$('unlockError').textContent='Could not reach Microsoft. Try again.';});});
+  signIn(null).catch(()=>{window.hallway?.clear('could not reach Microsoft');setBusy(false);$('unlockError').textContent='Could not reach Microsoft. Try again.';});});
 // Back from Microsoft's page with the browser's Back button: the page comes back from the cache still "Signing in…".
 addEventListener('pageshow',e=>{if(e.persisted)setBusy(false);});
 let autoRefreshing=false;
