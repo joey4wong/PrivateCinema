@@ -9,9 +9,12 @@ const b64url=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);ret
 const load=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}};
 
 // Microsoft's browser refresh token lasts 24 hours, but this site ends a sign-in after 2 hours anyway (SESSION_MS).
-// It is done silently first (prompt=none for the account used last time); only if Microsoft needs
-// the user does it fall back to the account picker.
-const HINT='pc:ms:hint';
+// The Sign in button asks Microsoft for the account used last time without showing its account picker (prompt=none +
+// login_hint): when Microsoft still knows the user it sends the browser straight back. Only if Microsoft needs the user
+// (signed out of Microsoft, password, consent) does it fall back to Microsoft's own page. The picker is skipped on
+// purpose: on 2026-12-23 choosing the account there failed the first time ("server_error: The contextID supplied in
+// the request did not have a matching cookie") and worked only on a second try.
+const HINT='pc:ms:hint',RETRIED='pc:ms:retried';
 export async function signIn(pending,{interactive=false}={}){
   const verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
@@ -45,13 +48,19 @@ export async function finishSignIn(){
   const pkce=JSON.parse(sessionStorage.getItem(PKCE)||'null');
   const pending=JSON.parse(sessionStorage.getItem(PENDING)||'null');
   sessionStorage.removeItem(PKCE);sessionStorage.removeItem(PENDING);
+  // Microsoft's own hiccups (server_error, a lost session cookie, a lost PKCE state): try once more by itself,
+  // so the user never has to press Sign in twice. A cancel (access_denied) is not retried.
+  const retry=async()=>{if(sessionStorage.getItem(RETRIED))return false;sessionStorage.setItem(RETRIED,'1');await signIn(pending);return true;};
   if(q.has('error')){
-    // Silent sign-in needs the user (no Microsoft session, consent, etc.): show the account picker instead.
+    // Silent sign-in needs the user (no Microsoft session, consent, etc.): show Microsoft's page instead.
     if(pkce?.silent&&/interaction_required|login_required|consent_required|account_selection_required/.test(q.get('error'))){
       await signIn(pending,{interactive:true});return {redirecting:true};}
+    if(/server_error|temporarily_unavailable/.test(q.get('error'))&&await retry())return {redirecting:true};
+    sessionStorage.removeItem(RETRIED);
     throw new Error(q.get('error_description')?.split('\n')[0]||'Sign-in was cancelled.');}
-  if(!pkce||pkce.state!==q.get('state'))throw new Error('Sign-in was interrupted. Try again.');
+  if(!pkce||pkce.state!==q.get('state')){if(await retry())return {redirecting:true};sessionStorage.removeItem(RETRIED);throw new Error('Sign-in was interrupted. Try again.');}
   await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT(),code_verifier:pkce.verifier});
+  sessionStorage.removeItem(RETRIED);
   return {pending};
 }
 let refreshing=null;
