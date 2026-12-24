@@ -1,10 +1,14 @@
 // Microsoft sign-in (PKCE, personal accounts): the library is read, played and edited as the signed-in owner
 // (onedrive.mjs, deletes below). There is no share link. Tokens stay in this browser's localStorage.
-const CLIENT_ID='025753ee-01cf-486d-a3af-277ff916cf9d';
+// The "Ponflux" app registration (joey6wong@outlook.com's Default Directory, personal accounts only), shared with the
+// Ponflux tvOS app. Until 2026-12-23 the site borrowed the StarAtlas registration, so Microsoft said "signed in to StarAtlas".
+const CLIENT_ID='738cda52-9918-4fb7-9415-761c57ace5cc';
 const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0';
 const SCOPES='Files.ReadWrite offline_access openid profile';
-const TOKENS='pc:ms:tokens',PKCE='pc:ms:pkce',PENDING='pc:ms:pending';
+// v2: tokens issued to the Ponflux registration; the old key held StarAtlas tokens and is dropped once.
+const TOKENS='pc:ms:tokens2',PKCE='pc:ms:pkce',PENDING='pc:ms:pending';
 const REDIRECT=()=>location.origin+location.pathname;
+try{localStorage.removeItem('pc:ms:tokens');}catch{}
 const b64url=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const load=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}};
 
@@ -197,6 +201,12 @@ export async function readAppFile(name){
   const tok=await accessToken();if(!tok)return null;
   const r=await fetch(`https://graph.microsoft.com/v1.0/me/drive/special/approot:/${encodeURIComponent(name)}:/content`,{headers:{Authorization:'Bearer '+tok}});
   if(r.status===404)return null;if(!r.ok)throw new Error(`Read failed (HTTP ${r.status})`);return r.json();
+}
+// Files the site kept in Apps/StarAtlas while it borrowed that registration (read once, to carry favorites over).
+export async function readLegacyAppFile(name){
+  const tok=await accessToken();if(!tok)return null;
+  const r=await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/Apps/StarAtlas/${encodeURIComponent(name)}:/content`,{headers:{Authorization:'Bearer '+tok}});
+  if(!r.ok)return null;try{return await r.json();}catch{return null;}
 }
 export async function writeAppFile(name,data){
   const tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});

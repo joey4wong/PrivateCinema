@@ -11,9 +11,9 @@ test('companion files of a video share its stem',()=>{
 });
 test('sign-in is needed only without tokens or after the 24-hour refresh window',()=>{
   mem.clear();assert.equal(needsSignIn(),true);
-  mem.set('pc:ms:tokens',JSON.stringify({access:'a',refresh:'r',exp:Date.now()+3600e3,at:Date.now()}));assert.equal(needsSignIn(),false);
-  mem.set('pc:ms:tokens',JSON.stringify({access:'a',refresh:'r',exp:Date.now()-1,at:Date.now()-3600e3}));assert.equal(needsSignIn(),false);
-  mem.set('pc:ms:tokens',JSON.stringify({access:'a',refresh:'r',exp:Date.now()-1,at:Date.now()-24*3600e3}));assert.equal(needsSignIn(),true);
+  mem.set('pc:ms:tokens2',JSON.stringify({access:'a',refresh:'r',exp:Date.now()+3600e3,at:Date.now()}));assert.equal(needsSignIn(),false);
+  mem.set('pc:ms:tokens2',JSON.stringify({access:'a',refresh:'r',exp:Date.now()-1,at:Date.now()-3600e3}));assert.equal(needsSignIn(),false);
+  mem.set('pc:ms:tokens2',JSON.stringify({access:'a',refresh:'r',exp:Date.now()-1,at:Date.now()-24*3600e3}));assert.equal(needsSignIn(),true);
   // 2-hour sign-in: over the limit even with a fresh access token.
-  mem.set('pc:ms:tokens',JSON.stringify({access:'a',refresh:'r',exp:Date.now()+3600e3,at:Date.now()-2.1*3600e3}));assert.equal(needsSignIn(),true);
+  mem.set('pc:ms:tokens2',JSON.stringify({access:'a',refresh:'r',exp:Date.now()+3600e3,at:Date.now()-2.1*3600e3}));assert.equal(needsSignIn(),true);
 });
