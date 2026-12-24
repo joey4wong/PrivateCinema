@@ -13,7 +13,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.19";
+var VERSION = "1.0.20";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -149,7 +149,30 @@ async function badger(ctx, force) {
   await sset(ctx, "badger", { token: body.token, expires: expires }, Math.max(60, Math.floor((expires - Date.now()) / 1000)));
   return body.token;
 }
+// ---------- Microsoft sign-in (Ponflux) ----------
+// The Ponflux TV app signs in with the owner's Microsoft account and passes ctx.auth.token(): the library folder is then
+// read through Microsoft Graph and no share link is used. Conflux has no ctx.auth and keeps using the share link.
+var GRAPH = "https://graph.microsoft.com/v1.0";
+var LIBRARY = { drive: "7425753D42513F15", id: "7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095" }; // the "Vixen" folder
+var GQUERY = "?$top=500&$expand=thumbnails($select=c1920x1080,c480x300)"; // no $select: Graph then leaves out the download URL
+function graphMode(ctx) { return !!(ctx && ctx.auth && typeof ctx.auth.token === "function"); }
+async function gGet(ctx, url, retried) {
+  var token = await ctx.auth.token(!!retried);
+  var res = await ctx.http.get(url, { headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeoutMs: 20000 });
+  if (res.status === 401 && !retried) return gGet(ctx, url, true);
+  if (res.status === 404) return null;
+  if (res.status === 401) throw fail("sign_in", "Microsoft sign-in expired. Sign in again in Settings.");
+  if (res.status === 429) throw fail("rate_limited", "OneDrive is busy. Try again in a minute.", true);
+  if (res.status < 200 || res.status >= 300) throw fail("unavailable", "OneDrive answered HTTP " + res.status + ".", true);
+  var data = asJson(res.data);
+  // Graph names the preauthenticated link @microsoft.graph.downloadUrl; the rest of the script reads @content.downloadUrl.
+  ((data && data.value) || [data]).forEach(function (f) { if (f && f["@microsoft.graph.downloadUrl"]) f["@content.downloadUrl"] = f["@microsoft.graph.downloadUrl"]; });
+  return data;
+}
+function libraryKey(ctx) { return graphMode(ctx) ? "lib:graph" : "lib:" + hash(shareLink(ctx)); }
+
 async function odGet(ctx, url, retried) {
+  if (graphMode(ctx)) return gGet(ctx, url);
   var token = await badger(ctx, !!retried);
   var res = await ctx.http.get(url, { headers: { Authorization: "Badger " + token, Prefer: "autoredeem", Accept: "application/json" }, timeoutMs: 20000 });
   if (res.status === 401 && !retried) return odGet(ctx, url, true);
@@ -205,7 +228,9 @@ async function listFolder(ctx, first) {
 var QUERY = "?$top=500&$select=" + FIELDS + "&$expand=thumbnails(select=c1920x1080,c480x300)";
 
 async function scan(ctx, link) {
-  var root = await odGet(ctx, API + "/shares/" + shareId(link) + "/driveitem/children" + QUERY);
+  var g = graphMode(ctx), base = g ? GRAPH : API, query = g ? GQUERY : QUERY;
+  var root = await odGet(ctx, g ? GRAPH + "/drives/" + encodeURIComponent(LIBRARY.drive) + "/items/" + encodeURIComponent(LIBRARY.id) + "/children" + GQUERY
+    : API + "/shares/" + shareId(link) + "/driveitem/children" + QUERY);
   if (!root) throw fail("invalid_params", "OneDrive could not find the shared folder. Check the share link in Settings.");
   var all = [], level = [await listFolder(ctx, root)], depth = 0;
   while (level.length && depth < 3) {
@@ -215,7 +240,7 @@ async function scan(ctx, link) {
       for (var k = 0; k < level[i].folders.length; k++) {
         var f = level[i].folders[k];
         if (/^\./.test(f.name) || !f.parentReference || !f.parentReference.driveId) continue;
-        var d = await odGet(ctx, API + "/drives/" + encodeURIComponent(f.parentReference.driveId) + "/items/" + encodeURIComponent(f.id) + "/children" + QUERY);
+        var d = await odGet(ctx, base + "/drives/" + encodeURIComponent(f.parentReference.driveId) + "/items/" + encodeURIComponent(f.id) + "/children" + query);
         if (d) next.push(await listFolder(ctx, d));
       }
     }
@@ -309,7 +334,7 @@ async function buildLibrary(ctx, link) {
 }
 
 async function libraryData(ctx) {
-  var link = shareLink(ctx), key = "lib:" + hash(link);
+  var link = graphMode(ctx) ? "" : shareLink(ctx), key = libraryKey(ctx);
   var saved = await sget(ctx, key);
   if (saved && saved.v === VERSION && saved.items && saved.avatars && saved.hidden && Date.now() - saved.at < LIB_TTL * 1000) return saved;
   var lib = await buildLibrary(ctx, link);
@@ -334,10 +359,14 @@ async function shareFiles(ctx) {
 }
 // A fresh download URL for a file id: list the share root, else rebuild the library (files in subfolders).
 async function freshFile(ctx, id) {
+  if (graphMode(ctx)) { // signed in: Graph hands out the download URL of any one file
+    var gi = await gGet(ctx, GRAPH + "/drives/" + encodeURIComponent(LIBRARY.drive) + "/items/" + encodeURIComponent(id));
+    return gi && gi["@content.downloadUrl"] ? { name: gi.name, size: gi.size, video: gi.video, url: gi["@content.downloadUrl"] } : null;
+  }
   var f = (await shareFiles(ctx))[id];
   if (f && f["@content.downloadUrl"]) return { name: f.name, size: f.size, video: f.video, url: f["@content.downloadUrl"] };
   var link = shareLink(ctx), lib = await buildLibrary(ctx, link);
-  await sset(ctx, "lib:" + hash(link), lib, LIB_TTL);
+  await sset(ctx, libraryKey(ctx), lib, LIB_TTL);
   for (var i = 0; i < lib.items.length; i++) {
     var it = lib.items[i];
     if (it.id === id && it.url) return { name: it.name, size: it.size, url: it.url };
@@ -527,9 +556,9 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.19", // keep in step with VERSION at the top
+  version: "1.0.20", // keep in step with VERSION at the top
   engine: 1,
-  permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
+  permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com", "https://graph.microsoft.com"] },
   settings: [
     { name: "shareLink", title: "OneDrive share link", description: "View-only link to the library folder (https://1drv.ms/...).", type: "text", required: true },
   ],
