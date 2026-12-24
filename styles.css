@@ -535,7 +535,12 @@ html.app .card-title{color:#2a2724}
 @keyframes hallHide{from{opacity:1}to{opacity:0}}
 .lights-out .gate-bg{animation:hallFrame 710ms cubic-bezier(.25,.65,.35,1) calc(0ms - var(--elapsed)) both}
 @keyframes hallFrame{from{transform:scale(var(--zoom))}to{transform:scale(var(--fit))}}
-.lights-out::after{content:'Signing in…';position:absolute;inset:0;display:grid;place-items:end center;padding-bottom:6vh;color:#c9b7b2;font:13px system-ui;z-index:4;background:#070405;pointer-events:none;animation:hallEnd 1650ms linear calc(0ms - var(--elapsed)) both}
-@keyframes hallEnd{0%,55%{opacity:0;color:transparent}68%,79%{opacity:1;color:transparent}100%{opacity:1;color:#c9b7b2}}
+/* After the fifth lamp the room goes dark; "Signing in…" appears only if Microsoft is still busy well after that. */
+.lights-out::after{content:'Signing in…';position:absolute;inset:0;display:grid;place-items:end center;padding-bottom:6vh;color:transparent;font:13px system-ui;z-index:4;background:#070405;pointer-events:none;opacity:0;
+  animation:hallEnd 150ms linear calc(1000ms - var(--elapsed)) both,hallText 300ms linear calc(1900ms - var(--elapsed)) both}
+@keyframes hallEnd{from{opacity:0}to{opacity:1}}
+@keyframes hallText{to{color:#c9b7b2}}
+/* The page Microsoft sends back holds the frame it resumes from until the photo is decoded. */
+.hall-hold .hall-plates i,.hall-hold .gate-card,.hall-hold .gate-bg,.hall-hold::after{animation-play-state:paused!important}
 @media(max-width:640px){.hall-plates{inset:0 auto auto 57%;transform:translateX(-57%);width:calc(68vh * 1790 / 1080);height:68vh}.lights-out .gate-bg{animation:none}}
 @media(prefers-reduced-motion:reduce){.lights-out .gate-bg,.lights-out .gate-card,.lights-out .hall-plates i,.lights-out::after{animation:none}}

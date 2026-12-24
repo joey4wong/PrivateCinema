@@ -1,36 +1,53 @@
-// The Microsoft round trip replaces the document. Carry the visual clock only,
-// never authentication data. Run before the application module starts.
+// Five hallway lamps go out one by one while Microsoft signs the user in.
+// The Microsoft round trip replaces the document, so the sequence is carried by progress, not by the wall clock:
+// the page records how far the animation had really played when it was hidden (pagehide), and the page Microsoft
+// sends back resumes from that lamp once the photo and the shadow plates are decoded. With a wall clock the lamps
+// that went out while no page was on screen were lost, and the returning page jumped to the end (black).
+// Only the visual progress is stored, never authentication data. Runs before the application module starts.
 window.hallway=(()=>{
-  const key='pc:hallway',gate=document.getElementById('unlock'),bg=gate.querySelector('.gate-bg');
+  const key='pc:hallway',END=1150; // last lamp is fully out at 1005 ms, the room is dark at 1150 ms
+  const gate=document.getElementById('unlock'),bg=gate.querySelector('.gate-bg');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let start=0;
+  let offset=0,t0=0,scale=1,ready=Promise.resolve();
+  const progress=()=>t0?Math.min(END,offset+performance.now()-t0):offset;
+  const save=()=>{try{sessionStorage.setItem(key,JSON.stringify({from:Math.round(progress()),scale,at:Date.now()}))}catch{}};
   function clear(){
-    start=0;gate.classList.remove('lights-out');gate.removeAttribute('aria-busy');
+    offset=0;t0=0;gate.classList.remove('lights-out','hall-hold');gate.removeAttribute('aria-busy');
     try{sessionStorage.removeItem(key)}catch{}
   }
-  function play(record){
+  function play(from,zoom,hold){
     if(reduced.matches)return;
-    const now=Date.now();
-    const transform=getComputedStyle(bg).transform;
-    const scale=record?.scale||(transform==='none'?1:new DOMMatrixReadOnly(transform).a);
-    start=record?.start||now;
-    try{sessionStorage.setItem(key,JSON.stringify({start,scale}))}catch{}
-    gate.style.setProperty('--elapsed',`${now-start}ms`);
+    scale=zoom;offset=from;t0=hold?0:performance.now();
+    gate.style.setProperty('--elapsed',`${from}ms`);
     gate.style.setProperty('--zoom',String(scale));
     // Uncrop the nearest fixture on wide displays without stretching the photo.
     gate.style.setProperty('--fit',String(Math.min(scale,Math.max(.1,(innerHeight/Math.max(innerHeight,innerWidth/1.6574)-.09)/.84))));
-    gate.hidden=false;gate.setAttribute('aria-busy','true');gate.classList.add('lights-out');
+    gate.hidden=false;gate.setAttribute('aria-busy','true');gate.classList.toggle('hall-hold',!!hold);gate.classList.add('lights-out');
     document.getElementById('unlockBtn').disabled=true;
     document.getElementById('unlockLabel').textContent='Signing in…';
   }
+  // Hold the frame where the previous page left off until the pictures can be drawn, then let the lamps continue.
+  function resume(record){
+    play(Math.max(0,Math.min(END,record.from||0)),record.scale||1,true);
+    const decode=src=>{const i=new Image();i.src=src;return i.decode().catch(()=>{});};
+    const pics=['./login-bg.jpg',...[...gate.querySelectorAll('.hall-plates i')].map(i=>i.style.getPropertyValue('--plate').replace(/^url\(|\)$/g,''))];
+    ready=Promise.race([Promise.all(pics.map(decode)),new Promise(r=>setTimeout(r,500))]).then(()=>{
+      t0=performance.now();gate.classList.remove('hall-hold');});
+  }
   const q=new URLSearchParams(location.search);
   if(q.has('code')||q.has('error')){
-    try{const record=JSON.parse(sessionStorage.getItem(key));if(record&&Date.now()-record.start<15000)play(record)}catch{}
+    try{const record=JSON.parse(sessionStorage.getItem(key));if(record&&Date.now()-record.at<15000)resume(record);}catch{}
   }else clear();
-  addEventListener('pageshow',e=>{if(e.persisted)clear()});
-  return {begin(){try{play()}catch{clear()}},clear,async finish(){
-    const left=start+1120-Date.now();
-    if(left>0&&left<=1120)await new Promise(resolve=>setTimeout(resolve,left));
-    try{sessionStorage.removeItem(key)}catch{}
-  }};
+  addEventListener('pagehide',()=>{if(gate.classList.contains('lights-out'))save();});
+  addEventListener('pageshow',e=>{if(e.persisted)clear();});
+  return {
+    begin(){try{const t=getComputedStyle(bg).transform;play(0,t==='none'?1:new DOMMatrixReadOnly(t).a,false);save();}catch{clear();}},
+    clear,
+    // Called once the sign-in has finished: wait for the remaining lamps, so the library opens in the dark.
+    async finish(){
+      if(!gate.classList.contains('lights-out'))return;
+      await ready;const left=END-progress();
+      if(left>0)await new Promise(r=>setTimeout(r,Math.min(left,END)));
+      try{sessionStorage.removeItem(key)}catch{}
+    }};
 })();
