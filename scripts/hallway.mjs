@@ -14,14 +14,21 @@ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     return Math.max(bulb,.96*reflection);
   });
   const protectedLight=Math.max(...spots);
-  lamps.forEach(([cx,cy,w,h],i)=>{
+  // Sum contributions first, so surviving lamps still illuminate the whole room.
+  const light=lamps.map(([cx,cy,w,h],i)=>{
     const pool=(a,b,c,d)=>exp(-sq((x-a)/c)-sq((y-b)/d));
     const ceiling=pool(cx,cy-6,w*3,h*2.4), depth=[66,106,155,231,356][i];
     const wall=pool(540-depth,308,depth*.6,295)+pool(540+depth,298,depth*.67,310);
     const end=i===0?pool(553,329,86,123):0;
     const floor=pool(535,508+24*i,58+24*i,24+6*i);
-    const ambient=.21+.47*ceiling+.42*wall+.52*end+.37*floor;
-    const alpha=Math.min(.98,ambient)*(1-protectedLight)+.985*spots[i];
+    return [.68,.79,.92,1.05,1.23][i]+1.6*ceiling+.96*wall+1.04*end+.88*floor;
+  });
+  // Alpha plates composite multiplicatively. Remove only this fixture's share
+  // of the remaining light; keep a trace of reflected light for the final fade.
+  let remaining=light.reduce((a,b)=>a+b,.49);
+  light.forEach((share,i)=>{
+    const alpha=(share/remaining)*(1-protectedLight)+.985*spots[i];
+    remaining-=share;
     plates[i][y*(W+1)+1+x]=Math.round(255*Math.min(1,alpha));
   });
 }

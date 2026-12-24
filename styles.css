@@ -530,7 +530,7 @@ html.app .card-title{color:#2a2724}
 .hall-plates,.hall-plates i{position:absolute;inset:0;pointer-events:none}
 .hall-plates i{background:var(--plate) center/100% 100% no-repeat;opacity:0}
 .lights-out .hall-plates i{animation:hallOff 180ms linear calc(var(--beat) - var(--elapsed)) both}
-@keyframes hallOff{0%{opacity:0}18%{opacity:.08}48%{opacity:.84}100%{opacity:1}}
+@keyframes hallOff{0%{opacity:0}20%{opacity:.08}55%{opacity:.64}80%{opacity:.92}100%{opacity:1}}
 .lights-out .gate-card{pointer-events:none;animation:hallHide 290ms ease-out calc(0ms - var(--elapsed)) both}
 @keyframes hallHide{from{opacity:1}to{opacity:0}}
 .lights-out .gate-bg{animation:hallFrame 710ms cubic-bezier(.25,.65,.35,1) calc(0ms - var(--elapsed)) both}
