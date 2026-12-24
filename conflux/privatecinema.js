@@ -2,7 +2,8 @@
 // Reads one shared OneDrive folder (anonymous, read-only share link, entered in the package Settings) and shows it
 // with landscape artwork: Name-fanart.jpg next to each video, written by Vixen AutoNamer.
 // Titles, cast, label, date and description come from .conflux.json (AutoNamer), then .cinema-meta.json and the
-// video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs are fetched fresh for every play.
+// video's .nfo, then the file name (Label.YYYY.MM.DD.Title.ext). Play URLs come from the share listing, as on the
+// website: the library's own download URL first, and a fresh listing of the share when the player asks again.
 // Performer photos: ".person.<Name>.jpg" in the shared folder root becomes that performer's Cast avatar.
 // .cast.json in the root lists performers to hide everywhere ({ "hide": [names] }).
 // Subtitles: Name.srt / Name.<lang>.srt (also .vtt .ass .ssa) next to a video are offered through the "subtitle"
@@ -12,11 +13,13 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.18";
+var VERSION = "1.0.19";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
 var LIB_TTL = 1500;   // seconds. Artwork URLs from OneDrive last a few hours, file download URLs about one hour.
+var URL_MAX_AGE = 2700000; // ms. A saved download URL older than this is not handed out (they last about one hour).
+var REPLAY_MS = 600000;    // ms. The same title asked for again within this time: the player is recovering, so fetch afresh.
 var PAGE = 40;
 var SOURCE = "custom";
 var SUB_RE = /\.(srt|vtt|ass|ssa)$/i;
@@ -297,6 +300,7 @@ async function buildLibrary(ctx, link) {
       backdrop: thumb(fan) || thumb(v),
       card: thumb(fan, true) || thumb(v, true),
       nfo: (nfo && nfo["@content.downloadUrl"]) || "",
+      url: v["@content.downloadUrl"] || "",
       full: !!(c.title || s.title),
       subs: subsFor(subFiles[folder], stem, (v.parentReference && v.parentReference.driveId) || ""),
     });
@@ -313,6 +317,43 @@ async function libraryData(ctx) {
   return lib;
 }
 async function library(ctx) { return (await libraryData(ctx)).items; }
+
+// ---------- download URLs ----------
+// Since Dec 2026 OneDrive answers HTTP 401 (BadContextToken) when the anonymous share token asks for
+// /drives/{drive}/items/{id}; only /shares/... requests work. So download URLs come from share listings, as on the website.
+async function shareFiles(ctx) {
+  var url = API + "/shares/" + shareId(shareLink(ctx)) + "/driveitem/children?$top=500&$select=id,name,size,video,@content.downloadUrl";
+  var out = {}, guard = 0;
+  while (url && guard++ < 20) {
+    var data = await odGet(ctx, url);
+    if (!data) break;
+    (data.value || []).forEach(function (f) { out[f.id] = f; });
+    url = data["@odata.nextLink"] || null;
+  }
+  return out;
+}
+// A fresh download URL for a file id: list the share root, else rebuild the library (files in subfolders).
+async function freshFile(ctx, id) {
+  var f = (await shareFiles(ctx))[id];
+  if (f && f["@content.downloadUrl"]) return { name: f.name, size: f.size, video: f.video, url: f["@content.downloadUrl"] };
+  var link = shareLink(ctx), lib = await buildLibrary(ctx, link);
+  await sset(ctx, "lib:" + hash(link), lib, LIB_TTL);
+  for (var i = 0; i < lib.items.length; i++) {
+    var it = lib.items[i];
+    if (it.id === id && it.url) return { name: it.name, size: it.size, url: it.url };
+    for (var k = 0; k < (it.subs || []).length; k++) if (it.subs[k].id === id && it.subs[k].url) return { name: it.subs[k].name, url: it.subs[k].url };
+  }
+  return null;
+}
+// First ask for a title: the library's URL (instant). Asked again soon after (the player's recovery after an error
+// or an expired link): a fresh listing.
+async function playFile(ctx, key, id, saved, savedAt) {
+  var last = await sget(ctx, "served:" + key);
+  var again = last && Date.now() - last < REPLAY_MS;
+  await sset(ctx, "served:" + key, Date.now(), Math.ceil(REPLAY_MS / 1000));
+  if (!again && saved && saved.url && Date.now() - savedAt < URL_MAX_AGE) return saved;
+  return await freshFile(ctx, id);
+}
 async function findItem(ctx, ref) {
   if (!ref || ref.source !== SOURCE || !ref.id) return null;
   var items = await library(ctx);
@@ -486,7 +527,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.18", // keep in step with VERSION at the top
+  version: "1.0.19", // keep in step with VERSION at the top
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com"] },
   settings: [
@@ -617,9 +658,10 @@ definePackage({
       file: async function (ctx, input) {
         var id = String(input && input.hit && input.hit.id || ""), k = id.indexOf("|");
         if (k < 1) return null;
-        var item = await odGet(ctx, API + "/drives/" + encodeURIComponent(id.slice(0, k)) + "/items/" + encodeURIComponent(id.slice(k + 1)) + "?$select=id,name,@content.downloadUrl");
-        var url = item && item["@content.downloadUrl"];
-        return url ? { url: url, fileName: item.name } : null;
+        var fid = id.slice(k + 1), lib = await libraryData(ctx), saved = null;
+        lib.items.forEach(function (it) { (it.subs || []).forEach(function (x) { if (x.id === fid) saved = x; }); });
+        var file = await playFile(ctx, "sub:" + fid, fid, saved, lib.at);
+        return file && file.url ? { url: file.url, fileName: file.name } : null;
       },
     },
     {
@@ -628,10 +670,11 @@ definePackage({
       sources: async function (ctx, input) {
         var it = await findItem(ctx, input && input.ref);
         if (!it || !it.driveId) return [];
-        var item = await odGet(ctx, API + "/drives/" + encodeURIComponent(it.driveId) + "/items/" + encodeURIComponent(it.id) + "?$select=id,name,size,video,@content.downloadUrl");
-        var url = item && item["@content.downloadUrl"];
+        var lib = await libraryData(ctx);
+        var file = await playFile(ctx, "play:" + it.id, it.id, it, lib.at);
+        var url = file && file.url;
         if (!url) return [];
-        var desc = [quality(item.video, item.name), item.video && item.video.fourCC, sizeText(item.size), (item.name.match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toUpperCase()].filter(Boolean).join(" · ");
+        var desc = [it.quality, it.codec, sizeText(it.size), (it.name.match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toUpperCase()].filter(Boolean).join(" · ");
         return [{ id: "onedrive", name: "OneDrive", url: url, description: desc || undefined }];
       },
     },
