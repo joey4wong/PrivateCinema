@@ -1,19 +1,19 @@
-// Anonymous read-only access to one shared OneDrive folder. No account credentials or file mutations.
-const API='https://my.microsoftpersonalcontent.com/_api/v2.0';
-const APP='5cbed6ac-a083-4e14-b191-b4ba07653de2';
-const FIELDS='id,name,size,eTag,createdDateTime,lastModifiedDateTime,file,folder,parentReference,@content.downloadUrl';
-let cachedToken=null,expires=0,inflight=null;
-function shareId(link){const b=new TextEncoder().encode(link.trim());let s='';for(const n of b)s+=String.fromCharCode(n);return 'u!'+btoa(s).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');}
-async function token(force=false){
-  if(!force&&cachedToken&&expires-Date.now()>3600000)return cachedToken;
-  if(inflight)return inflight;
-  inflight=(async()=>{const r=await fetch('https://api-badgerp.svc.ms/v1.0/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appId:APP})});
-    if(!r.ok)throw new Error(`OneDrive token: HTTP ${r.status}`);const j=await r.json();
-    if(!j.token)throw new Error('OneDrive token missing');cachedToken=j.token;expires=Date.parse(j.expiryTimeUtc)||Date.now()+1800000;return cachedToken;
-  })();try{return await inflight;}finally{inflight=null;}
-}
-async function get(url,retry=true){const r=await fetch(url,{headers:{Authorization:'Badger '+await token(),Prefer:'autoredeem'}});
-  if(r.status===401&&retry){await token(true);return get(url,false);}if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);return r.json();}
+// Reads the library folder from the owner's OneDrive through Microsoft Graph, signed in (msauth.mjs).
+// No share link and no anonymous token: only the signed-in owner can list or play anything.
+import {accessToken} from './msauth.mjs?v=e3f106f0';
+const GRAPH='https://graph.microsoft.com/v1.0';
+// The library folder ("Vixen" in the owner's OneDrive). An item id survives renames and moves.
+export const LIBRARY={drive:'7425753D42513F15',id:'7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095'};
+export const SOURCE=`graph:${LIBRARY.id}`;
+// Thrown when Microsoft needs the user to sign in again (no tokens, or the 24-hour refresh token ran out).
+export const signInError=()=>Object.assign(new Error('Sign in with Microsoft to open the library.'),{signIn:true});
+async function get(url){const tok=await accessToken();if(!tok)throw signInError();
+  const r=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
+  if(r.status===401)throw signInError();if(!r.ok)throw new Error(`OneDrive listing: HTTP ${r.status}`);
+  const j=await r.json();
+  // Graph names the preauthenticated link @microsoft.graph.downloadUrl; the rest of the app reads @content.downloadUrl.
+  for(const item of j.value||[])if(item['@microsoft.graph.downloadUrl'])item['@content.downloadUrl']=item['@microsoft.graph.downloadUrl'];
+  return j;}
 // Video files shown on the wall. All play in the browser's own <video>; files it can't open should be converted to MP4 (H.264).
 export const isVideoName=name=>/\.(mp4|m4v|mkv|mov|webm|avi)$/i.test(String(name||''));
 // OneDrive may expose a zero-byte placeholder during an upload. Wait for a nonzero,
@@ -26,15 +26,11 @@ export const isReadyVideo=(item,now=Date.now())=>{
   const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||''),created=Date.parse(item.createdDateTime||'');
   return (Number.isFinite(changed)&&now-changed>=10*60*1000)||(Number.isFinite(created)&&now-created>=30*60*1000);
 };
-export async function listShare(link){
-  if(!/^https:\/\/(1drv\.ms|onedrive\.live\.com)\//i.test(link))throw new Error('Invalid OneDrive share link');
-  // The video facet (duration) helps pick between scenes; fall back if the share API rejects it.
-  // No separate probe request: try the full query on the root listing and retry without it on HTTP 400.
-  let query=`$select=${FIELDS},video&$expand=thumbnails`;
-  const root=()=>`${API}/shares/${shareId(link)}/driveitem/children?$top=500&${query}`;
-  let first;
-  try{first=await get(root());}
-  catch(e){if(!/HTTP 400/.test(String(e?.message)))throw e;query=`$select=${FIELDS}&$expand=thumbnails`;first=await get(root());}
+export async function listLibrary(){
+  // No $select: Graph leaves out the download URL whenever $select is used. The default fields include the
+  // video facet (duration) and the file hashes that isReadyVideo needs.
+  const query='$expand=thumbnails';
+  const first=await get(`${GRAPH}/drives/${encodeURIComponent(LIBRARY.drive)}/items/${encodeURIComponent(LIBRARY.id)}/children?$top=500&${query}`);
   // Subfolders are listed in parallel; results keep folder order.
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
   // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
@@ -53,7 +49,7 @@ export async function listShare(link){
         if(item.file&&/\.(srt|vtt)$/i.test(item.name||'')){const f=item.parentReference?.id||'';(subs[f]||=[]).push({id:item.id,name:item.name,url:item['@content.downloadUrl']||''});continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(isReadyVideo(item))parts.push([item]);
-        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${API}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
+        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${GRAPH}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
       }
       for(const part of await Promise.all(parts))out.push(...part);
       data=data['@odata.nextLink']?await get(data['@odata.nextLink']):null;

@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=5636b89e';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=5636b89e';
-import {listShare,downloadUrl} from './onedrive.mjs?v=5636b89e';
-import {stopPreview} from './preview.mjs?v=5636b89e';
-import {renderShelves} from './shelf.mjs?v=5636b89e';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=e3f106f0';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=e3f106f0';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=e3f106f0';
+import {stopPreview} from './preview.mjs?v=e3f106f0';
+import {renderShelves} from './shelf.mjs?v=e3f106f0';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -63,7 +63,7 @@ async function fetchSubtitle(sub,refresh){
 async function addSubtitles(el,file,version){
   const subs=subtitlesFor(file,S.subs);if(!subs.length)return;
   // Download links expire: on failure, list the share again once and use the fresh link.
-  let fresh=null;const refresh=async sub=>{try{fresh||=listShare(S.shareLink);const list=await fresh;S.subs=list.subs||S.subs;
+  let fresh=null;const refresh=async sub=>{try{fresh||=listLibrary();const list=await fresh;S.subs=list.subs||S.subs;
     return (Object.values(list.subs||{}).flat().find(x=>x.id===sub.id)||{}).url||'';}catch(e){debug('subtitle refresh',e);return '';}};
   el.__subUrls=[];let first=true;
   for(const sub of subs){
@@ -100,7 +100,7 @@ export async function play(item){
       refreshed=true;const position=el.currentTime;
       try{
         let newUrl=await ownerUrl(file);
-        if(!newUrl){S.driveItems=await listShare(S.shareLink);S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
+        if(!newUrl){S.driveItems=await listLibrary();S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
         if(!newUrl||version!==S.loadVersion)throw new Error('Video URL unavailable');debug('video error, retrying with a fresh URL',el.error);
         el.src=newUrl;
         if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});

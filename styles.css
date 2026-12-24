@@ -481,3 +481,5 @@ html.app .card-title{color:#2a2724}
 /* Performer row arrows (shared .shelf-nav look); the arrow on a side with nothing more to show fades out. */
 .folder-track.at-start .shelf-nav.prev,.folder-track.at-end .shelf-nav.next{opacity:0!important;pointer-events:none!important}
 .folder-track .shelf-nav.prev{left:-10px}.folder-track .shelf-nav.next{right:-10px}
+/* sign-in gate: the glass pill is the button */
+.glass.signin{cursor:pointer}.signin-label{position:relative;flex:1;min-width:0;color:rgba(255,232,242,.9);font-size:16px;letter-spacing:.01em;user-select:none}.glass.signin .go{background:linear-gradient(135deg,rgba(255,190,220,.75),rgba(224,112,159,.55));color:#2a0f1c}

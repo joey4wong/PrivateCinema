@@ -1,15 +1,14 @@
-// Library: unlock and remembered keys, the OneDrive listing, cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=5636b89e';
-import {syncFavs} from './actions.mjs?v=5636b89e';
-import {pruneCovers} from './covercache.mjs?v=5636b89e';
-import {decryptCatalog,decryptWithKey} from './crypto.mjs?v=5636b89e';
-import {findJavScene} from './jav.mjs?v=5636b89e';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=5636b89e';
-import {signedIn} from './msauth.mjs?v=5636b89e';
-import {listShare,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=5636b89e';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=5636b89e';
-import {findScene,parseFilename} from './vmg.mjs?v=5636b89e';
-import {inApp,scheduleRender,render} from './wall.mjs?v=5636b89e';
+// Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=e3f106f0';
+import {syncFavs} from './actions.mjs?v=e3f106f0';
+import {pruneCovers} from './covercache.mjs?v=e3f106f0';
+import {findJavScene} from './jav.mjs?v=e3f106f0';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=e3f106f0';
+import {signedIn,signIn} from './msauth.mjs?v=e3f106f0';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=e3f106f0';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=e3f106f0';
+import {findScene,parseFilename} from './vmg.mjs?v=e3f106f0';
+import {inApp,scheduleRender,render} from './wall.mjs?v=e3f106f0';
 function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
   const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
   return matches.length===1?matches[0]:null;
@@ -106,25 +105,11 @@ async function enrich(){
     try{await matchOne(item);}catch(e){debug('match',item.driveItem?.name,e);}update();}}));
   render();
 }
-$('password').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('unlockBtn').disabled)$('unlockForm').requestSubmit($('unlockBtn'));}});
-// Remember this device: keep the derived AES keys (non-extractable CryptoKey) in IndexedDB.
-// The password itself is never stored; the keys cannot be exported, only used by this site.
-const KEYDB='private-cinema',KEYSTORE='keys';
-function keyDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(KEYDB,2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(KEYSTORE))r.result.createObjectStore(KEYSTORE);};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Key store blocked'));});}
-async function keyOp(mode,fn){const db=await keyDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(KEYSTORE,mode),req=fn(tx.objectStore(KEYSTORE));tx.oncomplete=()=>resolve(req?.result);tx.onerror=tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
-const rememberKeys=v=>keyOp('readwrite',s=>s.put(v,'device')).catch(()=>{});
-export const recallKeys=()=>Promise.race([keyOp('readonly',s=>s.get('device')),new Promise(r=>setTimeout(()=>r(null),3000))]).catch(()=>null);
-export const forgetKeys=()=>{store.del(LIST);return keyOp('readwrite',s=>s.delete('device')).catch(()=>{});};
-
-async function getEnvelope(name,required){const r=await fetch(`./private/${name}`,{cache:'no-store'});if(r.ok)return r.json();if(required)throw new Error('Connection unavailable');return null;}
-// open with either a typed password or remembered keys; returns the keys to remember.
-export async function openLibrary({password,keys}){
-  const connEnv=await getEnvelope('connection.enc.json',true),catEnv=await getEnvelope('catalog.enc.json',false);
-  const open=(env,saved)=>keys?(saved&&saved.salt===env.salt?decryptWithKey(env,saved.key):Promise.reject(new Error('Key changed'))):decryptCatalog(env,password);
-  const connection=await open(connEnv,keys?.connection);S.shareLink=connection.items?.[0]?.url;
-  if(typeof S.shareLink!=='string'||!S.shareLink.startsWith('https://1drv.ms/'))throw new Error('Invalid share link');
-  let metadata=[],catKey=null;
-  if(catEnv){const result=await open(catEnv,keys?.catalog);metadata=result.items;S.coverKey=result.key;S.metadataConnected=true;catKey={salt:catEnv.salt,key:result.key};}
+// Open the library from the signed-in owner's OneDrive (no password, no share link). Throws {signIn:true}
+// when Microsoft needs the user to sign in again.
+export async function openLibrary(){
+  S.source=SOURCE;
+  const metadata=[];
   const build=()=>{S.entries=S.driveItems.filter(file=>isReadyVideo(file)&&!S.deleted.has(file.id)).map(file=>{
     const match=metadataFor(file.name,metadata);
     const item={id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
@@ -135,32 +120,30 @@ export async function openLibrary({password,keys}){
   });$('unlock').hidden=true;inApp(true);render();};
   // Show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
   const saved=store.get(LIST);
-  if(saved?.link===S.shareLink&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
-  const shownCached=!!(saved?.link===S.shareLink&&S.entries.length);
-  S.listing=listShare(S.shareLink);
+  if(saved?.link===S.source&&Array.isArray(saved.items)&&saved.items.length&&!S.driveItems.length){S.driveItems=saved.items;S.artIds=rekeyArt(saved.artIds,saved.items);build();}
+  const shownCached=!!(saved?.link===S.source&&S.entries.length);
+  S.listing=listLibrary();
   try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}
-  catch(e){if(!shownCached)throw e;render();return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};}
+  catch(e){if(!shownCached||e?.signIn)throw e;render();return;}
   finally{S.listing=null;}S.lastLoad=Date.now();
-  store.set(LIST,{link:S.shareLink,items:S.driveItems.map(({'@content.downloadUrl':_,...rest})=>rest),artIds:S.artIds});
+  store.set(LIST,{link:S.source,items:S.driveItems.map(({'@content.downloadUrl':_,'@microsoft.graph.downloadUrl':__,...rest})=>rest),artIds:S.artIds});
   build();
   pruneMatchCache(S.driveItems);
   pruneCovers(new Set([...Object.values(S.artIds).map(k=>'art|'+k),...S.driveItems.map(f=>'thumb|'+imageKey(f))]));
   if(S.afterOpen){const f=S.afterOpen;S.afterOpen=null;f();}
   syncFavs();
   if(!S.metadataConnected)enrich();
-  return {connection:{salt:connEnv.salt,key:connection.key},catalog:catKey};
 }
-$('unlockForm').addEventListener('submit',async e=>{
-  e.preventDefault();const input=$('password');$('unlockError').textContent='';$('unlockBtn').disabled=true;
-  try{const keys=await openLibrary({password:input.value});input.value='';await rememberKeys(keys);}
-  catch(e){$('unlockError').textContent=e?.name==='OperationError'?'Wrong password.':'Could not open the shared folder. Try again.';}
-  finally{$('unlockBtn').disabled=false;}
-});
+// The sign-in screen: one glass pill that sends the user to Microsoft (silently when Microsoft still knows them).
+export function showSignIn(message=''){$('unlock').hidden=false;inApp(false);$('unlockError').textContent=message;$('unlockBtn').disabled=false;}
+$('unlockForm').addEventListener('submit',e=>{e.preventDefault();$('unlockError').textContent='';$('unlockBtn').disabled=true;
+  signIn(null,{interactive:!localStorage.getItem('pc:ms:hint')}).catch(()=>{$('unlockBtn').disabled=false;$('unlockError').textContent='Could not reach Microsoft. Try again.';});});
+$('unlockForm').addEventListener('click',e=>{if(e.target.closest('#unlockBtn')||$('unlockBtn').disabled)return;$('unlockForm').requestSubmit($('unlockBtn'));});
 let autoRefreshing=false;
 async function refreshVisibleLibrary(){
-  if(document.hidden||demo||!S.shareLink||autoRefreshing||S.listing||Date.now()-S.lastLoad<10*60*1000)return;
+  if(document.hidden||demo||!S.source||autoRefreshing||S.listing||Date.now()-S.lastLoad<10*60*1000)return;
   autoRefreshing=true;S.lastLoad=Date.now();
-  try{const keys=await recallKeys();if(keys?.connection)await openLibrary({keys});}catch(e){debug('auto refresh',e);}finally{autoRefreshing=false;}
+  try{await openLibrary();}catch(e){debug('auto refresh',e);}finally{autoRefreshing=false;}
 }
 document.addEventListener('visibilitychange',refreshVisibleLibrary);
 setInterval(refreshVisibleLibrary,10*60*1000);

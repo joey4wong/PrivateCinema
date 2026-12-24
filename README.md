@@ -1,34 +1,24 @@
 # Private Cinema
 
-A minimal, independent poster wall for one read-only OneDrive shared folder. The share URL and any Peach metadata are encrypted before publication; no account credential, plaintext link, video, or real cover is committed. The public code and empty shell are visible on GitHub Pages.
+A minimal, independent poster wall for one folder in the owner's OneDrive. The site signs in with the owner's Microsoft account and reads that folder through Microsoft Graph; there is no share link, password or anonymous token. No account credential, video, or real cover is committed. The public code and empty shell are visible on GitHub Pages.
 
 ## How it works
 
-- On unlock, the browser decrypts `private/connection.enc.json` using the site password, then lists only the shared folder through Microsoft's anonymous-share API. The link and Badger token stay in browser memory; neither is sent to this site or included in public source code.
-- Official covers: after unlocking, the browser reads each filename (label, release date, performer, scene words) and queries the label's public catalog (`www.<label>.com/graphql`) for Vixen Media Group labels: Blacked, Blacked Raw, Tushy, Tushy Raw, Vixen, Deeper, Slayed, Milfy, Wifey. This mirrors Peach's `western_artwork.py`; no Peach install or API key. A scene is accepted only when exactly one candidate fits; keywords (e.g. a category) and the video duration break ties. Remaining ties show a "Choose cover" picker; choices are kept in this browser's localStorage. See `vmg.mjs`.
+- Sign in: "Sign in with Microsoft" (PKCE, personal accounts, `msauth.mjs`). Tokens stay in this browser's localStorage. Microsoft gives browser apps a refresh token that lasts 24 hours, so about once a day the site sends you back to Microsoft; when Microsoft still knows you this is a silent redirect, otherwise it shows the account picker.
+- The library folder is fixed in `onedrive.mjs` (`LIBRARY`: drive id and item id of the "Vixen" folder; an item id survives renames and moves). Graph lists it and its subfolders with thumbnails, video durations and preauthenticated download URLs. Graph omits the download URL whenever `$select` is used, so the listing asks for the default fields.
+- Official covers: the browser reads each filename (label, release date, performer, scene words) and queries the label's public catalog (`www.<label>.com/graphql`) for Vixen Media Group labels: Blacked, Blacked Raw, Tushy, Tushy Raw, Vixen, Deeper, Slayed, Milfy, Wifey. This mirrors Peach's `western_artwork.py`; no Peach install or API key. A scene is accepted only when exactly one candidate fits; keywords (e.g. a category) and the video duration break ties. Remaining ties show a "Choose cover" picker; choices are kept in this browser's localStorage. See `vmg.mjs`.
 - Best filename: `BlackedRaw.YY.MM.DD.Performer.Name.Scene.Title.mp4`. Label + release date is the most reliable signal.
-- It displays OneDrive's video thumbnails immediately and falls back to them. A verified encrypted Peach catalog, if later exported, can replace individual titles and covers. Ambiguous matches are rejected rather than assigning the wrong cover.
-- Clicking a OneDrive card uses the browser's native video player with its temporary preauthenticated URL. On a load error, the site re-lists the shared folder once to refresh that URL. No video is copied to GitHub Pages.
-- `setup.html` is a local browser-side tool for making a password-encrypted share configuration. Its output alone is published; never publish the input link or password.
-- `?demo=1` uses an unrelated public sample to test the UI without accessing the shared folder.
+- It displays OneDrive's video thumbnails immediately and falls back to them. Ambiguous matches are rejected rather than assigning the wrong cover.
+- Clicking a card uses the browser's native video player with the temporary preauthenticated URL from the listing. On a load error, the site asks Graph for a fresh URL (re-listing the folder if needed). No video is copied to GitHub Pages.
+- `?demo=1` uses an unrelated public sample to test the UI without signing in.
 
-## Peach metadata (optional)
+## Peach metadata (not read any more)
 
-`scripts/export-peach.mjs` reads a *separately running* Peach instance's `/api/items` and `/cover` endpoints, encrypts an allowlisted catalog and individual covers, and omits Peach paths, credentials and video URLs. It does not mount or scan OneDrive itself. A strong password is required; use the **same password** as the encrypted connection file. Example after Peach has actually scraped the relevant folder:
+`scripts/export-peach.mjs` makes a password-encrypted catalog (`private/catalog.enc.json`). Since the switch to Microsoft sign-in (Dec 2026) the site has no password and no longer reads that file; none was ever published.
 
-```sh
-node scripts/export-peach.mjs --url http://127.0.0.1:8900 --password-file /private/path/to/password --out ./private
-```
+## Security
 
-The exporter preserves an existing encrypted connection file when replacing the metadata snapshot. Do not run this step until the Peach library is configured.
-
-## Remembered device
-
-After one successful unlock, the browser keeps the derived AES keys as non-extractable `CryptoKey` objects in IndexedDB (`private-cinema`), never the password. Refreshing opens the library directly, so the password form (and the password manager's save prompt) does not reappear. Changing the password/config invalidates the remembered keys automatically. To lock a device again, clear this site's data in the browser.
-
-## Security limit
-
-GitHub Pages is public. The password encrypts the share link, optional titles and posters, but is client-side protection rather than server authentication. Anyone who obtains the underlying anonymous OneDrive link can open it independently of this site. A strong password and keeping the link private are essential. `noindex` only discourages search engines.
+GitHub Pages is public, but the site holds nothing private: the folder id is useless without the owner's Microsoft sign-in, and Graph only answers for the signed-in owner. `noindex` only discourages search engines. The Ponflux TV app and the Conflux package still read the folder through its anonymous share link (`conflux/privatecinema.js`); the share can only be turned off once they no longer need it.
 
 No media files are uploaded to the site. Test with `node --test tests/*.test.mjs`; the tests use fake media data.
 

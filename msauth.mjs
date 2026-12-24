@@ -1,5 +1,5 @@
-// Microsoft sign-in (PKCE, personal accounts) used only for deleting files from OneDrive.
-// Reading and playback still use the shared link. Tokens stay in this browser's localStorage.
+// Microsoft sign-in (PKCE, personal accounts): the library is read, played and edited as the signed-in owner
+// (onedrive.mjs, deletes below). There is no share link. Tokens stay in this browser's localStorage.
 const CLIENT_ID='025753ee-01cf-486d-a3af-277ff916cf9d';
 const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0';
 const SCOPES='Files.ReadWrite offline_access openid profile';

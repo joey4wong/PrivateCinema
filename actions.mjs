@@ -1,11 +1,11 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=5636b89e';
-import {jm} from './library.mjs?v=5636b89e';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=5636b89e';
-import {listShare,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=5636b89e';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=5636b89e';
-import {renderShelves} from './shelf.mjs?v=5636b89e';
-import {render} from './wall.mjs?v=5636b89e';
+import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=e3f106f0';
+import {jm} from './library.mjs?v=e3f106f0';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,deleteCompanions,restoreCompanions} from './msauth.mjs?v=e3f106f0';
+import {listLibrary,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=e3f106f0';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=e3f106f0';
+import {renderShelves} from './shelf.mjs?v=e3f106f0';
+import {render} from './wall.mjs?v=e3f106f0';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -49,7 +49,7 @@ export async function removeVideo(item,wrap){
     render();};
   try{const res=await deleteItem(driveId,file.id);
     // 404 can mean "already gone" or "this account can't see the file". Confirm with the shared listing.
-    if(res==='missing'){let still=true;try{still=(await listShare(S.shareLink)).some(x=>x.id===file.id);}catch(e){debug('delete check',e);}
+    if(res==='missing'){let still=true;try{still=(await listLibrary()).some(x=>x.id===file.id);}catch(e){debug('delete check',e);}
       if(still){putBack();signOut({forgetAccount:true});toast('Not deleted: this Microsoft account cannot see the file.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item),{interactive:true})});return;}}
     // Its info, cover and fanart go too (to the recycle bin, same as the video).
     let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch(e){debug('delete companions',e);}
