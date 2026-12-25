@@ -1,12 +1,12 @@
 // Home shelf: Continue Watching (looping row with arrows and a dated timeline).
-import {S,$,search} from './core.mjs?v=29ec4269';
-import {openMenu} from './actions.mjs?v=29ec4269';
-import {cardCover,fillPoster} from './covers.mjs?v=29ec4269';
-import {dayLabel} from './lib.mjs?v=29ec4269';
-import {play,positions} from './player.mjs?v=29ec4269';
-import {attachPreview} from './preview.mjs?v=29ec4269';
-import {renderFolders} from './folders.mjs?v=29ec4269';
-import {metaOf} from './wall.mjs?v=29ec4269';
+import {S,$,search} from './core.mjs?v=bab6ed63';
+import {openMenu} from './actions.mjs?v=bab6ed63';
+import {cardCover,fillPoster} from './covers.mjs?v=bab6ed63';
+import {dayLabel} from './lib.mjs?v=bab6ed63';
+import {play,positions} from './player.mjs?v=bab6ed63';
+import {attachPreview} from './preview.mjs?v=bab6ed63';
+import {renderFolders} from './folders.mjs?v=bab6ed63';
+import {metaOf} from './wall.mjs?v=bab6ed63';
 // ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
 const shelves=$('shelves');let shelfSig='',shelfObservers=[];
@@ -64,7 +64,7 @@ export function renderShelves(q=search.value.trim()){
   const folders=renderFolders(q);
   if(!on){shelves.hidden=true;$('allHead').hidden=true;return;}
   const pos=positions(),withFile=S.entries.filter(x=>x.driveItem);
-  const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,12);
+  const cont=withFile.filter(x=>pos[x.driveItem.id]?.t>0).sort((a,b)=>pos[b.driveItem.id].at-pos[a.driveItem.id].at).slice(0,5);
   // Rebuild only when the set of videos or their resume points change. Titles and covers that arrive
   // while matching finishes are patched into the existing cards, so the row doesn't jump.
   const sig=JSON.stringify(cont.map(x=>[x.id,pos[x.driveItem.id].t]));
