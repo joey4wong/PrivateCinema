@@ -558,12 +558,15 @@ html.app .card-title{color:#2a2724}
 .pnav.on-dark button:focus-visible{outline-color:rgba(255,255,255,.8)}
 .tool-btn.on-dark{color:#fff}.tool-btn.on-dark svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.28))}}
 
-/* Continue Watching timeline: a soft light pink glow travels along each line from left to right. All segments share
-   one timing, so the glow moves across the row together. clip-path keeps it inside the line's width but lets it bloom. */
-.tl b{position:relative;clip-path:inset(-8px 0)}
-.tl b::after{content:"";position:absolute;top:-3px;bottom:-3px;left:0;width:38%;border-radius:999px;pointer-events:none;
-  background:linear-gradient(90deg,rgba(255,182,213,0),rgba(255,182,213,.55) 35%,#ffd3e6 50%,rgba(255,182,213,.55) 65%,rgba(255,182,213,0));
-  filter:blur(1.5px);transform:translateX(-110%);animation:tlGlow 3.6s cubic-bezier(.45,0,.35,1) infinite}
-@keyframes tlGlow{0%{transform:translateX(-110%);opacity:0}12%{opacity:1}75%{opacity:1}88%,100%{transform:translateX(270%);opacity:0}}
-@media(prefers-color-scheme:light){.tl b::after{background:linear-gradient(90deg,rgba(248,165,201,0),rgba(248,165,201,.55) 35%,rgba(245,150,192,.9) 50%,rgba(248,165,201,.55) 65%,rgba(248,165,201,0))}}
-@media(prefers-reduced-motion:reduce){.tl b::after{animation:none;opacity:0}}
+/* Continue Watching timeline: no grey lines. One light pink beam charges the row left to right (charge.mjs sets
+   --fill on each segment and .lit on the dots it has passed), holds full, fades and starts over. */
+.tl b,.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{position:relative;background:none!important;--pk:255,194,220}
+.tl b::after{content:"";position:absolute;left:0;top:0;height:2px;width:var(--fill,0px);border-radius:2px;pointer-events:none;
+  background:rgba(var(--pk),.9);box-shadow:0 0 6px rgba(var(--pk),.7);opacity:var(--charge-o,0)}
+.tl b::before{content:"";position:absolute;top:-4px;left:var(--fill,0px);width:26px;height:10px;margin-left:-20px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(var(--pk),.85) 45%,rgba(var(--pk),0));filter:blur(1px);opacity:0;transition:opacity .2s}
+.tl b.head::before{opacity:var(--charge-o,0)}
+.tl i{transition:background .3s,box-shadow .3s}
+.tl i.lit{background:rgb(255,194,220);box-shadow:0 0 0 6px rgba(255,194,220,.18),0 0 10px rgba(255,194,220,.6)}
+@media(prefers-color-scheme:light){.tl b,.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{--pk:245,150,192}
+.tl i.lit{background:rgb(245,150,192);box-shadow:0 0 0 6px rgba(245,150,192,.18),0 0 10px rgba(245,150,192,.5)}}

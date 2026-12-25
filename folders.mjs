@@ -1,11 +1,11 @@
 // Home: one glass folder per performer with three or more videos. A click opens a tray below the folder row, in place,
 // and the wall slides down; there is no second page. Hovering only lifts the covers a little.
-import {S,$,search} from './core.mjs?v=392ea610';
-import {fillPoster} from './covers.mjs?v=392ea610';
-import {groupByPerformer} from './lib.mjs?v=392ea610';
-import {stopPreview,previewingCard} from './preview.mjs?v=392ea610';
-import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=392ea610';
-import {paintResume} from './player.mjs?v=392ea610';
+import {S,$,search} from './core.mjs?v=29ec4269';
+import {fillPoster} from './covers.mjs?v=29ec4269';
+import {groupByPerformer} from './lib.mjs?v=29ec4269';
+import {stopPreview,previewingCard} from './preview.mjs?v=29ec4269';
+import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=29ec4269';
+import {paintResume} from './player.mjs?v=29ec4269';
 const ON=new URLSearchParams(location.search).get('folders')!=='0'; // ?folders=0 hides them
 const MIN=3,PHONE_LIMIT=6;
 const box=$('folders'),row=$('folderRow'),tray=$('tray'),phone=matchMedia('(max-width:600px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');

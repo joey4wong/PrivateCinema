@@ -1,10 +1,11 @@
 // Entry point: imports every module (each wires its own events), then starts the app.
-import {S,$,demo,sample} from './core.mjs?v=392ea610';
-import {toast,removeVideo} from './actions.mjs?v=392ea610';
-import {openLibrary,showSignIn} from './library.mjs?v=392ea610';
-import {finishSignIn,signIn} from './msauth.mjs?v=392ea610';
-import {inApp,render} from './wall.mjs?v=392ea610';
-import './glass.mjs?v=392ea610';
+import {S,$,demo,sample} from './core.mjs?v=29ec4269';
+import {toast,removeVideo} from './actions.mjs?v=29ec4269';
+import {openLibrary,showSignIn} from './library.mjs?v=29ec4269';
+import {finishSignIn,signIn} from './msauth.mjs?v=29ec4269';
+import {inApp,render} from './wall.mjs?v=29ec4269';
+import './glass.mjs?v=29ec4269';
+import './charge.mjs?v=29ec4269';
 async function init(){let pending=null;
   try{const done=await finishSignIn();
     // Inside the sign-in pop-up: tokens are stored, the window closes itself; don't load the library here.
