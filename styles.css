@@ -544,3 +544,16 @@ html.app .card-title{color:#2a2724}
 .hall-hold .hall-plates i,.hall-hold .gate-card,.hall-hold .gate-bg,.hall-hold::after{animation-play-state:paused!important}
 @media(max-width:640px){.hall-plates{inset:0 auto auto 57%;transform:translateX(-57%);width:calc(68vh * 1790 / 1080);height:68vh}.lights-out .gate-bg{animation:none}}
 @media(prefers-reduced-motion:reduce){.lights-out .gate-bg,.lights-out .gate-card,.lights-out .hall-plates i,.lights-out::after{animation:none}}
+
+/* Light mode glass text: no white glow behind letters and icons (it read as a hazy halo). glass.mjs adds .on-dark
+   when the cover behind a piece of glass is mostly dark, and the text turns white there instead. */
+@media (prefers-color-scheme: light){
+.pnav button,.ctx-menu button{text-shadow:none}
+.ctx-menu button{color:#111;font-weight:500}.ctx-menu .danger,.ctx-menu .danger svg{color:#e5352b}
+.tool-btn svg,.search-toggle svg{filter:none}
+.tool-btn{transition:color .2s}
+.pnav.on-dark button{color:rgba(255,255,255,.78);text-shadow:0 1px 2px rgba(0,0,0,.28)}
+.pnav.on-dark button:hover,.pnav.on-dark button.on{color:#fff}
+.pnav.on-dark .pnav-ind{background:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 .5px rgba(255,255,255,.14)}
+.pnav.on-dark button:focus-visible{outline-color:rgba(255,255,255,.8)}
+.tool-btn.on-dark{color:#fff}.tool-btn.on-dark svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.28))}}
