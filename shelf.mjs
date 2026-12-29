@@ -1,12 +1,12 @@
 // Home shelf: Continue Watching (looping row with arrows and a dated timeline).
-import {S,$,search} from './core.mjs?v=bab6ed63';
-import {openMenu} from './actions.mjs?v=bab6ed63';
-import {cardCover,fillPoster} from './covers.mjs?v=bab6ed63';
-import {dayLabel} from './lib.mjs?v=bab6ed63';
-import {play,positions} from './player.mjs?v=bab6ed63';
-import {attachPreview} from './preview.mjs?v=bab6ed63';
-import {renderFolders} from './folders.mjs?v=bab6ed63';
-import {metaOf} from './wall.mjs?v=bab6ed63';
+import {S,$,search} from './core.mjs?v=895ab8c1';
+import {openMenu} from './actions.mjs?v=895ab8c1';
+import {cardCover,fillPoster} from './covers.mjs?v=895ab8c1';
+import {dayLabel} from './lib.mjs?v=895ab8c1';
+import {play,positions} from './player.mjs?v=895ab8c1';
+import {attachPreview} from './preview.mjs?v=895ab8c1';
+import {renderFolders} from './folders.mjs?v=895ab8c1';
+import {metaOf} from './wall.mjs?v=895ab8c1';
 // ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
 const shelves=$('shelves');let shelfSig='',shelfObservers=[];
@@ -68,7 +68,7 @@ export function renderShelves(q=search.value.trim()){
   // Rebuild only when the set of videos or their resume points change. Titles and covers that arrive
   // while matching finishes are patched into the existing cards, so the row doesn't jump.
   const sig=JSON.stringify(cont.map(x=>[x.id,pos[x.driveItem.id].t]));
-  shelves.hidden=!cont.length;$('allHead').hidden=!cont.length&&!folders;if(sig===shelfSig){patchShelves(cont);return;}shelfSig=sig;
+  shelves.hidden=!cont.length;$('allHead').hidden=(!cont.length&&!folders)||!S.wallCount;if(sig===shelfSig){patchShelves(cont);return;}shelfSig=sig;
   const scroll={};for(const r of shelves.querySelectorAll('.shelf')){const row=r.querySelector('.shelf-row');const w=loopWidth(row);scroll[r.dataset.shelf]=w?(row.scrollLeft%w):row.scrollLeft;}
   const parts=[];
   if(cont.length)parts.push(shelfRow('Continue Watching',cont,x=>{const p=pos[x.driveItem.id],d=p.d||metaOf(x).duration;

@@ -64,7 +64,17 @@ export const performerName=n=>SAME[n]||n;
 /** Names whose order is settled (given name first); the reversed spelling of one of these is the same person. */
 export const settledNames=new Set(Object.values(SAME));
 /** Performers with at least min videos, most videos first: [{key,name,items}]. */
+// One key per person: case, accents of width, punctuation and given/family name order do not matter.
+export const nameKey=n=>String(n).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort().join(' ');
 export function groupByPerformer(items,namesOf,min=3){const map=new Map();
-  for(const x of items){const seen=new Set();for(const n of namesOf(x)){const key=String(n).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort().join(' ');
+  for(const x of items){const seen=new Set();for(const n of namesOf(x)){const key=nameKey(n);
     if(!key||seen.has(key))continue;seen.add(key);if(!map.has(key))map.set(key,{key,name:n,items:[]});map.get(key).items.push(x);}}
   return [...map.values()].filter(g=>g.items.length>=min).sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name));}
+/** Home folders: the owner's own OneDrive subfolders first (any size, by name), then performers with at least min of the
+ *  remaining videos. A loose video whose performer has the same name as a subfolder joins that subfolder instead. */
+export function groupLibrary(items,folderOf,namesOf,min=3){const dirs=new Map(),rest=[];
+  for(const x of items){const d=folderOf(x);if(d?.id){if(!dirs.has(d.id))dirs.set(d.id,{key:'dir:'+d.id,name:d.name,items:[],dir:true});dirs.get(d.id).items.push(x);}else rest.push(x);}
+  const own=[...dirs.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+  const byName=new Map();for(const g of own){const k=nameKey(g.name);if(k&&!byName.has(k))byName.set(k,g);}
+  for(const x of rest){const joined=new Set();for(const n of namesOf(x)){const g=byName.get(nameKey(n));if(g&&!joined.has(g)){joined.add(g);g.items.push(x);}}}
+  return [...own,...groupByPerformer(rest,x=>namesOf(x).filter(n=>!byName.has(nameKey(n))),min)];}

@@ -1,6 +1,6 @@
 // Reads the library folder from the owner's OneDrive through Microsoft Graph, signed in (msauth.mjs).
 // No share link and no anonymous token: only the signed-in owner can list or play anything.
-import {accessToken} from './msauth.mjs?v=bab6ed63';
+import {accessToken} from './msauth.mjs?v=895ab8c1';
 const GRAPH='https://graph.microsoft.com/v1.0';
 // The library folder ("Vixen" in the owner's OneDrive). An item id survives renames and moves.
 export const LIBRARY={drive:'7425753D42513F15',id:'7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095'};
@@ -35,7 +35,9 @@ export async function listLibrary(){
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
   // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
   let metaUrl='',castUrl='';const coverUrls={},artUrls={},artFull={},artIds={},subs={};
-  async function walk(data,depth,covers=false){const out=[];
+  // A video inside a subfolder of the library (any depth) is tagged with the top-level subfolder it sits in
+  // (pcFolder {id,name}); Home shows that subfolder as its own folder. Folders starting with "." are not shown.
+  async function walk(data,depth,covers=false,dir=null){const out=[];
     while(data){const parts=[];
       for(const item of data.value||[]){
         if(depth===0&&item.file&&item.name==='.cinema-meta.json')metaUrl=item['@content.downloadUrl']||'';
@@ -48,8 +50,9 @@ export async function listLibrary(){
         // Name.srt / Name.zh.srt / Name.vtt next to a video: subtitles, grouped by folder (see subtitlesFor in lib.mjs).
         if(item.file&&/\.(srt|vtt)$/i.test(item.name||'')){const f=item.parentReference?.id||'';(subs[f]||=[]).push({id:item.id,name:item.name,url:item['@content.downloadUrl']||''});continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
-        if(isReadyVideo(item))parts.push([item]);
-        else if(item.folder&&depth<4&&item.parentReference?.driveId)parts.push(get(`${GRAPH}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers')));
+        if(isReadyVideo(item)){if(dir)item.pcFolder=dir;else delete item.pcFolder;parts.push([item]);}
+        else if(item.folder&&depth<4&&item.parentReference?.driveId){const sub=depth===0?(String(item.name||'').startsWith('.')?null:{id:item.id,name:item.name}):dir;
+          parts.push(get(`${GRAPH}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers',sub)));}
       }
       for(const part of await Promise.all(parts))out.push(...part);
       data=data['@odata.nextLink']?await get(data['@odata.nextLink']):null;

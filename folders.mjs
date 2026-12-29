@@ -1,11 +1,11 @@
 // Home: one glass folder per performer with three or more videos. A click opens a tray below the folder row, in place,
 // and the wall slides down; there is no second page. Hovering only lifts the covers a little.
-import {S,$,search} from './core.mjs?v=bab6ed63';
-import {fillPoster} from './covers.mjs?v=bab6ed63';
-import {groupByPerformer} from './lib.mjs?v=bab6ed63';
-import {stopPreview,previewingCard} from './preview.mjs?v=bab6ed63';
-import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=bab6ed63';
-import {paintResume} from './player.mjs?v=bab6ed63';
+import {S,$,search} from './core.mjs?v=895ab8c1';
+import {fillPoster} from './covers.mjs?v=895ab8c1';
+import {groupLibrary} from './lib.mjs?v=895ab8c1';
+import {stopPreview,previewingCard} from './preview.mjs?v=895ab8c1';
+import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=895ab8c1';
+import {paintResume} from './player.mjs?v=895ab8c1';
 const ON=new URLSearchParams(location.search).get('folders')!=='0'; // ?folders=0 hides them
 const MIN=3,PHONE_LIMIT=6;
 const box=$('folders'),row=$('folderRow'),tray=$('tray'),phone=matchMedia('(max-width:600px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -26,10 +26,14 @@ function folder(g){
   front.querySelector('.f-name').textContent=g.name;front.querySelector('.f-count').textContent=`${g.items.length} videos`;b.append(front);
   b.addEventListener('click',()=>g.key===openKey?closeTray():openTray(g.key));
   return b;}
+// Folders show on Home only (no search, no filter). A video inside a folder is left out of All Videos below.
+export function homeGroups(q=search.value.trim()){
+  return ON&&S.mode==='home'&&!q&&!S.filter?groupLibrary(S.entries.filter(x=>x.driveItem),x=>x.driveItem.pcFolder,x=>metaOf(x).performers,MIN):[];}
 export function renderFolders(q=search.value.trim()){
   const on=ON&&S.mode==='home'&&!q&&!S.filter;
-  groups=on?groupByPerformer(S.entries.filter(x=>x.driveItem),x=>metaOf(x).performers,MIN):[];
+  groups=homeGroups(q);
   box.hidden=!groups.length;
+  {const own=groups.some(g=>g.dir);box.querySelector('.shelf-h').textContent=own?'Folders':'Performers';box.setAttribute('aria-label',own?'Folders':'Performers');}
   if(!on){if(openKey)closeTray(true);return false;}
   const sig=JSON.stringify(groups.map(g=>[g.key,g.name,g.items.length,faces(g).map(x=>cardSig(x))]));
   if(sig!==rowSig){rowSig=sig;const x=row.scrollLeft;row.replaceChildren(...groups.map(folder));row.scrollLeft=x;}
