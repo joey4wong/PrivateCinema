@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=c86651d4';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=c86651d4';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=c86651d4';
-import {stopPreview} from './preview.mjs?v=c86651d4';
-import {renderShelves} from './shelf.mjs?v=c86651d4';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=4db7d58c';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=4db7d58c';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=4db7d58c';
+import {stopPreview} from './preview.mjs?v=4db7d58c';
+import {renderShelves} from './shelf.mjs?v=4db7d58c';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -79,7 +79,14 @@ async function addSubtitles(el,file,version){
 const dialogBox=overlay.querySelector('.dialog');
 function fitShape(el){const set=()=>{const w=el.videoWidth,h=el.videoHeight;if(w&&h)dialogBox.style.setProperty('--ar',String(w/h));};
   el.addEventListener('loadedmetadata',set);el.addEventListener('resize',set);}
-function message(text){host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
+// Stop a <video>'s download for good. Removing src alone leaves Chrome's request to OneDrive open until garbage
+// collection, 10-30 s later, and while a few of those linger the next video's request on the same HTTP/2 connection
+// can sit at 0:00 with a spinner (seen 2026-12-30: 5 of 14 open/close cycles waited 6-11 s, 0 of 14 with load()).
+// load() after removing src aborts the request at once.
+function release(el){if(!el||el.tagName!=='VIDEO')return;try{el.pause();el.removeAttribute('src');el.load();}catch{}
+  for(const u of el.__subUrls||[])URL.revokeObjectURL(u);el.__subUrls=[];}
+function dropPlayer(){if(!S.player)return;S.player.__savePos?.(true);release(S.player);S.player=null;}
+function message(text){dropPlayer();host.replaceChildren();const n=document.createElement('div');n.className='player-message';n.textContent=text;host.append(n);}
 export async function play(item){
   stopPreview();
   const version=++S.loadVersion;S.current=item;dialogBox.style.removeProperty('--ar');$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
@@ -107,10 +114,15 @@ export async function play(item){
         el.play().catch(()=>{});
       }catch{if(version===S.loadVersion)message('Could not refresh this video from OneDrive.');}
     });
-    trackPlayback(el,file.id);fitShape(el);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});addSubtitles(el,file,version);return;
+    trackPlayback(el,file.id);fitShape(el);el.src=url;host.replaceChildren(el);S.player=el;addVolume(el);showPip(el);el.play().catch(()=>{});addSubtitles(el,file,version);
+    // Safety net: a request that hangs without any error leaves the spinner at 0:00 for good. No metadata after
+    // 10 s: take the error path once (fresh link from OneDrive, start over).
+    const watchdog=setTimeout(()=>{if(version===S.loadVersion&&S.player===el&&el.readyState===0&&!refreshed){debug('no metadata after 10 s, retrying');el.dispatchEvent(new Event('error'));}},10000);
+    el.addEventListener('loadedmetadata',()=>clearTimeout(watchdog),{once:true});
+    return;
   }
   const el=newVideo();fitShape(el);el.src=url;
-  el.addEventListener('error',()=>message('Could not play this format or load this video.'));host.replaceChildren(el);S.player=el;addVolume(el);el.play().catch(()=>{});
+  el.addEventListener('error',()=>message('Could not play this format or load this video.'));dropPlayer();host.replaceChildren(el);S.player=el;addVolume(el);el.play().catch(()=>{});
 }
 // ---- Resume where you stopped, and playback speed ( < and > ). Kept in this browser. ----
 export const POS_KEY='pc:pos:v1',RATE_KEY='pc:rate:v1',RATES=[0.5,0.75,1,1.25,1.5,1.75,2];
@@ -144,7 +156,7 @@ document.addEventListener('keydown',e=>{
   store.set(RATE_KEY,r);S.player.__applyRate?.();flash(r+'×');},true);
 addEventListener('pagehide',()=>S.player?.__savePos?.());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)S.player?.__savePos?.();});
-export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});if(S.player){S.player.__savePos?.(true);S.player.pause?.();S.player.removeAttribute('src');for(const u of S.player.__subUrls||[])URL.revokeObjectURL(u);S.player=null;}host.replaceChildren();dialogBox.style.removeProperty('--ar');overlay.hidden=true;document.body.style.overflow='';renderShelves();}
+export function close(){S.loadVersion++;if(document.fullscreenElement===host)document.exitFullscreen().catch(()=>{});S.current=null;$('pip').hidden=true;if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});dropPlayer();host.replaceChildren();dialogBox.style.removeProperty('--ar');overlay.hidden=true;document.body.style.overflow='';renderShelves();}
 // ---- Player keys: Space play/pause, Left/Right 10 s. Picture in picture button. ----
 const pipBtn=$('pip');
 function showPip(v){pipBtn.hidden=!((document.pictureInPictureEnabled&&v.requestPictureInPicture&&!v.disablePictureInPicture)||typeof v.webkitSetPresentationMode==='function');}
