@@ -570,3 +570,6 @@ html.app .card-title{color:#2a2724}
 .tl i.lit{background:rgb(255,194,220);box-shadow:0 0 0 6px rgba(255,194,220,.18),0 0 10px rgba(255,194,220,.6)}
 @media(prefers-color-scheme:light){.tl b,.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{--pk:245,150,192}
 .tl i.lit{background:rgb(245,150,192);box-shadow:0 0 0 6px rgba(245,150,192,.18),0 0 10px rgba(245,150,192,.5)}}
+
+/* FluxDown extension injects a floating download button over the player; this site does not want it. */
+fluxdown-float{display:none!important}

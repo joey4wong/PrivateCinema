@@ -1,11 +1,11 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=895ab8c1';
-import {jm} from './library.mjs?v=895ab8c1';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=895ab8c1';
-import {listLibrary,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=895ab8c1';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=895ab8c1';
-import {renderShelves} from './shelf.mjs?v=895ab8c1';
-import {render} from './wall.mjs?v=895ab8c1';
+import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=7c57c62f';
+import {jm} from './library.mjs?v=7c57c62f';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=7c57c62f';
+import {listLibrary,artKey,downloadUrl,isVideoName} from './onedrive.mjs?v=7c57c62f';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=7c57c62f';
+import {renderShelves} from './shelf.mjs?v=7c57c62f';
+import {render} from './wall.mjs?v=7c57c62f';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
