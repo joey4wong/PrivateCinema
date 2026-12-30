@@ -514,3 +514,17 @@ html.app .card-title{color:#2a2724}
 @media(prefers-color-scheme:light){.tl b,.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{--pk:245,150,192}
 .tl i.lit{background:rgb(245,150,192);box-shadow:0 0 0 6px rgba(245,150,192,.18),0 0 10px rgba(245,150,192,.5)}}
 
+
+/* Scroll ruler (ruler.mjs): thin scale on the right edge, shown while scrolling, fades out after about a second. */
+.scroll-ruler{position:fixed;z-index:4;right:18px;top:25vh;height:50vh;width:28px;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.scroll-ruler.show{opacity:1;transition-duration:.15s}
+.sr-scale{position:absolute;inset:0}
+.sr-scale i{position:absolute;right:0;height:1.5px;margin-top:-.75px;border-radius:1px;width:calc(7px + 9px*var(--k,0));
+  background:rgba(255,255,255,calc(.28 + .5*var(--k,0)));transition:width .12s,background .12s}
+.sr-scale i.major{width:calc(13px + 7px*var(--k,0));background:rgba(255,255,255,calc(.5 + .4*var(--k,0)))}
+.sr-mark{position:absolute;right:-3px;top:-1.5px;width:28px;height:3px;border-radius:2px;background:rgb(255,194,220);
+  box-shadow:0 0 8px rgba(255,194,220,.75);will-change:transform}
+@media (prefers-color-scheme: light){
+.sr-scale i{background:rgba(20,20,24,calc(.25 + .5*var(--k,0)))}.sr-scale i.major{background:rgba(20,20,24,calc(.45 + .4*var(--k,0)))}
+.sr-mark{background:rgb(245,150,192);box-shadow:0 0 8px rgba(245,150,192,.6)}}
+@media(max-width:600px){.scroll-ruler{right:6px;width:22px}.sr-mark{width:22px}}
