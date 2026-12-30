@@ -1,4 +1,4 @@
-// Light mode: the floating glass (top nav, round tool buttons) is nearly clear, so dark text on it vanishes over a
+// Light mode: the floating glass (round tool buttons, search) is nearly clear, so dark text on it vanishes over a
 // dark cover. Instead of a white glow around the letters, read what is behind each piece of glass and switch it to
 // white text (class .on-dark) when that is mostly dark. Covers are same-origin, so their pixels can be read.
 const light = matchMedia('(prefers-color-scheme: light)');
@@ -76,7 +76,7 @@ let queued = false;
 function update() {
   queued = false;
   if (!light.matches) { document.querySelectorAll('.on-dark').forEach(e => e.classList.remove('on-dark')); return; }
-  document.querySelectorAll('.pnav, .tool-btn').forEach(tint);
+  document.querySelectorAll('.tool-btn, .searchbar').forEach(tint);
 }
 function schedule() { if (!queued) { queued = true; requestAnimationFrame(update); } }
 

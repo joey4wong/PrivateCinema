@@ -1,16 +1,16 @@
 // The wall: cards, search, filter, sort, the top nav and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=0a6fc1e1';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=0a6fc1e1';
-import {fillPoster} from './covers.mjs?v=0a6fc1e1';
-import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=0a6fc1e1';
-import {fmtSize,performerName} from './lib.mjs?v=0a6fc1e1';
-import {tidyJavNames} from './library.mjs?v=0a6fc1e1';
-import {durationSeconds} from './onedrive.mjs?v=0a6fc1e1';
-import {play,paintResume,close} from './player.mjs?v=0a6fc1e1';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=0a6fc1e1';
-import {renderShelves,coverSig} from './shelf.mjs?v=0a6fc1e1';
-import {parseGeneric} from './tpdb.mjs?v=0a6fc1e1';
-import {parseFilename,seconds} from './vmg.mjs?v=0a6fc1e1';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=30e475b0';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=30e475b0';
+import {fillPoster} from './covers.mjs?v=30e475b0';
+import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=30e475b0';
+import {fmtSize,performerName} from './lib.mjs?v=30e475b0';
+import {tidyJavNames} from './library.mjs?v=30e475b0';
+import {durationSeconds} from './onedrive.mjs?v=30e475b0';
+import {play,paintResume,close} from './player.mjs?v=30e475b0';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=30e475b0';
+import {renderShelves,coverSig} from './shelf.mjs?v=30e475b0';
+import {parseGeneric} from './tpdb.mjs?v=30e475b0';
+import {parseFilename,seconds} from './vmg.mjs?v=30e475b0';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
@@ -52,7 +52,7 @@ export function render(){
   const q=search.value.trim().toLocaleLowerCase();
   // On Home, videos that sit in a folder (own subfolder or performer) are shown in that folder only, not again here.
   const inFolder=new Set(homeGroups(q).flatMap(g=>g.items.map(x=>x.id)));
-  const shown=sortItems(S.entries.filter(x=>!inFolder.has(x.id)&&matchesQuery(x,q)&&matchesFilter(x)&&(!S.favOnly||S.favs.has(x.driveItem?.id))));S.wallCount=shown.length;updateTools();
+  const shown=sortItems(S.entries.filter(x=>!inFolder.has(x.id)&&matchesQuery(x,q)&&matchesFilter(x)));S.wallCount=shown.length;updateTools();
   const wraps=[];
   for(const item of shown){const sig=cardSig(item),hit=cardCache.get(item.id);let wrap;
     if(hit&&hit.sig===sig&&!hit.wrap.classList.contains('removing')){wrap=hit.wrap;wrap._item=item;}
@@ -67,29 +67,23 @@ export function render(){
     const pc=previewingCard();if(pc&&grid.contains(pc))stopPreview();
     grid.replaceChildren(...wraps);
     if(focusId)wraps.find(w=>w.dataset.id===focusId)?.querySelector('.card')?.focus({preventScroll:true});}
-  empty.hidden=shown.length>0||inFolder.size>0;empty.querySelector('h2').textContent=S.favOnly&&!q&&!S.filter?'No favorites yet':q||S.filter?'No results':'No videos';
+  empty.hidden=shown.length>0||inFolder.size>0;empty.querySelector('h2').textContent=q||S.filter?'No results':'No videos';
   empty.querySelector('p').textContent='';
   renderShelves(q);
   const pc=previewingCard();if(pc&&!pc.isConnected)stopPreview();
 }
-// Top nav: Home / Favorites / Search, centered pill with a sliding glass indicator.
-const pnav=$('pnav'),bar=$('searchbar'),navInd=pnav.querySelector('.pnav-ind');S.mode='home';
-function moveInd(){const b=pnav.querySelector('[data-mode].on');if(!b||!b.offsetWidth)return;navInd.style.width=b.offsetWidth+'px';navInd.style.transform=`translateX(${b.offsetLeft}px)`;}
-function setMode(next){
-  if(next===S.mode){if(S.mode==='search'){showBar(true);setTimeout(()=>search.focus(),60);}else window.scrollTo({top:0,behavior:'smooth'});return;}
-  S.mode=next;S.favOnly=S.mode==='fav';
-  for(const b of pnav.querySelectorAll('[data-mode]')){const on=b.dataset.mode===S.mode;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
-  moveInd();bar.hidden=S.mode!=='search';$('library').classList.toggle('searching',S.mode==='search');
-  if(S.mode==='search')setTimeout(()=>search.focus(),60);else search.value='';
-  render();window.scrollTo({top:0,behavior:'smooth'});}
-function showBar(on){bar.hidden=!on;$('library').classList.toggle('searching',on);}
-// Click anywhere else: an empty search goes back to Home; a typed search keeps its results and just hides the field (click Search to reopen).
-document.addEventListener('pointerdown',e=>{if(S.mode!=='search'||bar.hidden||e.target.closest('#searchbar,#pnav'))return;if(search.value.trim())showBar(false);else setMode('home');});
-pnav.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode);});
-new ResizeObserver(moveInd).observe(pnav);document.fonts?.ready.then(moveInd);
-search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setMode('home');pnav.querySelector('[data-mode=home]').focus();}});
+// Search: a round glass button next to Sort that widens into a field. Typing filters the wall (folders and
+// Continue Watching step aside while there is a query). Escape, or the button again, clears and closes it;
+// a click elsewhere closes it only while it is empty, so typed results stay up.
+const bar=$('searchbar'),searchBtn=$('searchToggle');
+const searchOpen=()=>bar.classList.contains('open');
+function openSearch(){bar.classList.add('open');searchBtn.setAttribute('aria-expanded','true');search.tabIndex=0;setTimeout(()=>search.focus(),60);}
+function closeSearch(){if(search.value){search.value='';render();}bar.classList.remove('open');searchBtn.setAttribute('aria-expanded','false');search.tabIndex=-1;search.blur();}
+searchBtn.addEventListener('click',()=>{if(!searchOpen())openSearch();else if(search.value.trim())search.focus();else closeSearch();});
+document.addEventListener('pointerdown',e=>{if(searchOpen()&&!search.value.trim()&&!e.target.closest('#searchbar'))closeSearch();});
+search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeSearch();searchBtn.focus();}});
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(S.filter)setFilter(null);else if(trayOpen())closeTray();});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(searchOpen())closeSearch();else if(S.filter)setFilter(null);else if(trayOpen())closeTray();});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
 // ---- Card meta (performers · label · date · size), click a name/label to filter, sort ----
 const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
 let sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();S.filter=null;

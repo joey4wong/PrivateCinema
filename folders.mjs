@@ -1,11 +1,11 @@
 // Home: one glass folder per performer with three or more videos. A click opens a tray below the folder row, in place,
 // and the wall slides down; there is no second page. Hovering only lifts the covers a little.
-import {S,$,search} from './core.mjs?v=0a6fc1e1';
-import {fillPoster} from './covers.mjs?v=0a6fc1e1';
-import {groupLibrary} from './lib.mjs?v=0a6fc1e1';
-import {stopPreview,previewingCard} from './preview.mjs?v=0a6fc1e1';
-import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=0a6fc1e1';
-import {paintResume} from './player.mjs?v=0a6fc1e1';
+import {S,$,search} from './core.mjs?v=30e475b0';
+import {fillPoster} from './covers.mjs?v=30e475b0';
+import {groupLibrary} from './lib.mjs?v=30e475b0';
+import {stopPreview,previewingCard} from './preview.mjs?v=30e475b0';
+import {buildCard,cardSig,metaOf,sortItems} from './wall.mjs?v=30e475b0';
+import {paintResume} from './player.mjs?v=30e475b0';
 const ON=new URLSearchParams(location.search).get('folders')!=='0'; // ?folders=0 hides them
 const MIN=3,PHONE_LIMIT=6;
 const box=$('folders'),row=$('folderRow'),tray=$('tray'),phone=matchMedia('(max-width:600px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -28,9 +28,9 @@ function folder(g){
   return b;}
 // Folders show on Home only (no search, no filter). A video inside a folder is left out of All Videos below.
 export function homeGroups(q=search.value.trim()){
-  return ON&&S.mode==='home'&&!q&&!S.filter?groupLibrary(S.entries.filter(x=>x.driveItem),x=>x.driveItem.pcFolder,x=>metaOf(x).performers,MIN):[];}
+  return ON&&!q&&!S.filter?groupLibrary(S.entries.filter(x=>x.driveItem),x=>x.driveItem.pcFolder,x=>metaOf(x).performers,MIN):[];}
 export function renderFolders(q=search.value.trim()){
-  const on=ON&&S.mode==='home'&&!q&&!S.filter;
+  const on=ON&&!q&&!S.filter;
   groups=homeGroups(q);
   box.hidden=!groups.length;
   {const own=groups.some(g=>g.dir);box.querySelector('.shelf-h').textContent=own?'Folders':'Performers';box.setAttribute('aria-label',own?'Folders':'Performers');}

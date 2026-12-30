@@ -1,12 +1,12 @@
 // Home shelf: Continue Watching (looping row with arrows and a dated timeline).
-import {S,$,search} from './core.mjs?v=0a6fc1e1';
-import {openMenu} from './actions.mjs?v=0a6fc1e1';
-import {cardCover,fillPoster} from './covers.mjs?v=0a6fc1e1';
-import {dayLabel} from './lib.mjs?v=0a6fc1e1';
-import {play,positions} from './player.mjs?v=0a6fc1e1';
-import {attachPreview} from './preview.mjs?v=0a6fc1e1';
-import {renderFolders} from './folders.mjs?v=0a6fc1e1';
-import {metaOf} from './wall.mjs?v=0a6fc1e1';
+import {S,$,search} from './core.mjs?v=30e475b0';
+import {openMenu} from './actions.mjs?v=30e475b0';
+import {cardCover,fillPoster} from './covers.mjs?v=30e475b0';
+import {dayLabel} from './lib.mjs?v=30e475b0';
+import {play,positions} from './player.mjs?v=30e475b0';
+import {attachPreview} from './preview.mjs?v=30e475b0';
+import {renderFolders} from './folders.mjs?v=30e475b0';
+import {metaOf} from './wall.mjs?v=30e475b0';
 // ---- Home shelf: Continue Watching, a horizontal row with a dated timeline. ----
 // Shown on Home only, with no search or filter. Continue Watching comes from the saved resume points.
 const shelves=$('shelves');let shelfSig='',shelfObservers=[];
@@ -60,7 +60,7 @@ function stepRow(row,dir){const it=row.children[0]?.getBoundingClientRect().widt
   if(w){const target=cur+dir*n*it;if(target<w*.5){row.scrollLeft+=w;cur+=w;}else if(target>w*1.5){row.scrollLeft-=w;cur-=w;}}
   row.navUntil=Date.now()+700;row.scrollTo({left:cur+dir*n*it,behavior:'smooth'});}
 export function renderShelves(q=search.value.trim()){
-  const on=S.mode==='home'&&!q&&!S.filter;
+  const on=!q&&!S.filter;
   const folders=renderFolders(q);
   if(!on){shelves.hidden=true;$('allHead').hidden=true;return;}
   const pos=positions(),withFile=S.entries.filter(x=>x.driveItem);
