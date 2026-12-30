@@ -83,16 +83,13 @@ body:has(#unlock:not([hidden])) .topbar{display:none}
 .searchbar.open input{opacity:1}.searchbar input::placeholder{color:rgba(238,238,238,0.55)}.searchbar input::-webkit-search-cancel-button{-webkit-appearance:none}
 @media(max-width:600px){#library{padding-top:52px}.searchbar{top:14px;right:14px}}
 
-/* tools: filter chip, sort, search share one glass row top-right */
+/* tools: filter chip and search share one glass row top-right */
 .tools{position:fixed;top:22px;right:max(24px,calc((100vw - 1320px)/2 + 28px));z-index:4;display:flex;align-items:center;gap:10px}
 .tools .searchbar{position:relative;top:auto;right:auto}
-.tool-btn,.filter-chip,.sort-menu{background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 60%,rgba(255,255,255,.08)),rgba(24,24,24,0.35);-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 -1px 1px rgba(255,255,255,.08),0 14px 36px rgba(0,0,0,.45)}
+.tool-btn,.filter-chip{background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 60%,rgba(255,255,255,.08)),rgba(24,24,24,0.35);-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 -1px 1px rgba(255,255,255,.08),0 14px 36px rgba(0,0,0,.45)}
 .tool-btn{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#ececec;cursor:pointer;transition:transform .2s,border-color .25s}
 .tool-btn:hover{transform:scale(1.08)}.tool-btn[aria-expanded=true]{border-color:rgba(217,217,217,0.55)}.tool-btn:focus-visible{outline:2px solid rgba(217,217,217,0.8);outline-offset:2px}
-.sortbox{position:relative}
-.sort-menu{position:absolute;top:calc(100% + 10px);right:0;min-width:176px;padding:6px;border-radius:16px;display:flex;flex-direction:column;animation:pop .18s ease-out}
-.sort-menu button{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:9px 12px;border:0;border-radius:10px;background:none;color:#e2e2e2;font-size:13.5px;text-align:left;cursor:pointer}
-.sort-menu button:hover{background:rgba(183,183,183,0.14)}.sort-menu button.on{color:var(--pink);font-weight:600}.sort-menu b{font-weight:600;min-width:1ch;text-align:right}
+
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.97)}}
 .filter-chip{display:flex;align-items:center;gap:8px;height:38px;max-width:240px;padding:0 6px 0 15px;border-radius:999px;color:var(--pink);font-size:13.5px;font-weight:600;cursor:pointer;animation:pop .18s ease-out}
 .filter-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-chip i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(183,183,183,0.18);color:#ececec}
@@ -132,12 +129,12 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
 .glass input:not(:placeholder-shown)~.go{background:linear-gradient(135deg,#e47aa9,#c94b83);color:#fff}
 .go:disabled::after{border-color:rgba(201,75,131,.25);border-top-color:var(--pink)}
 .glass #unlockError{color:#c4314f}
-.searchbar,.tool-btn,.filter-chip,.sort-menu{background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,.45) 60%,rgba(255,255,255,.6)),rgba(244,244,244,0.4);border-color:rgba(255,255,255,.85);box-shadow:inset 0 1px 1px #fff,0 10px 28px rgba(65,65,65,0.16),0 0 0 .5px rgba(65,65,65,0.12)}
+.searchbar,.tool-btn,.filter-chip{background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,.45) 60%,rgba(255,255,255,.6)),rgba(244,244,244,0.4);border-color:rgba(255,255,255,.85);box-shadow:inset 0 1px 1px #fff,0 10px 28px rgba(65,65,65,0.16),0 0 0 .5px rgba(65,65,65,0.12)}
 .searchbar.open{border-color:rgba(106,106,106,0.4);box-shadow:inset 0 1px 1px #fff,0 10px 28px rgba(65,65,65,0.16),0 0 0 5px rgba(106,106,106,0.12)}
 .search-toggle,.tool-btn{color:var(--ink)}.searchbar input{color:var(--ink)}.searchbar input::placeholder{color:rgba(52,52,52,0.5)}
 .tool-btn[aria-expanded=true]{border-color:rgba(106,106,106,0.45)}
 .search-toggle:focus-visible,.tool-btn:focus-visible,.go:focus-visible{outline-color:rgba(201,75,131,.7)}
-.sort-menu button{color:var(--ink)}.sort-menu button:hover{background:rgba(106,106,106,0.1)}
+
 .filter-chip i{background:rgba(106,106,106,0.14);color:var(--pink)}.filter-chip:hover i{background:rgba(106,106,106,0.26)}
 }
 
@@ -172,16 +169,10 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
   box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 14px rgba(255,255,255,.3),0 8px 22px rgba(65,65,65,0.16),0 0 0 .5px rgba(65,65,65,0.1)}
 .tool-btn svg,.search-toggle svg{filter:drop-shadow(0 0 2px rgba(255,255,255,.7))}}
 
-/* Liquid glass for the opened states: wide search bar and sort menu use their own refraction maps. */
+/* Liquid glass for the opened search bar: its own refraction map. */
 .searchbar.open{backdrop-filter:url(#pc-liquid-bar) blur(1.5px) saturate(180%) brightness(1.08)}
-.sort-menu{position:absolute;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 45%,rgba(255,255,255,.06)),rgba(18,18,18,0.18);
-  -webkit-backdrop-filter:blur(3px) saturate(180%) brightness(1.05);backdrop-filter:url(#pc-liquid-panel) blur(3px) saturate(180%) brightness(1.05);
-  border:0;box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.75),inset -1px -1px 0 -.5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 18px rgba(255,255,255,.1),0 14px 36px rgba(0,0,0,.4)}
-.sort-menu::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:radial-gradient(120% 50% at 25% 0%,rgba(255,255,255,.3),rgba(255,255,255,0) 55%)}
-.sort-menu button,.searchbar input{text-shadow:0 1px 3px rgba(0,0,0,.7)}
-@media (prefers-color-scheme: light){
-.sort-menu{background:linear-gradient(160deg,rgba(255,255,255,.55),rgba(255,255,255,.25) 45%,rgba(255,255,255,.38));box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),0 10px 28px rgba(65,65,65,0.18)}
-.sort-menu button{text-shadow:0 0 3px rgba(255,255,255,.8)}}
+
+.searchbar input{text-shadow:0 1px 3px rgba(0,0,0,.7)}
 
 /* Empty states: text only, no icon tile. */
 .empty .empty-icon{display:none}.empty h2{margin-top:0}
@@ -221,7 +212,6 @@ body{background:radial-gradient(ellipse 75% 45% at 50% -12%,#f5a3c74d 0,transpar
   box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1px -1px 0 -.5px rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 16px rgba(255,255,255,.3),0 10px 28px rgba(65,65,65,0.18)}
 .ctx-menu button{text-shadow:0 0 3px rgba(255,255,255,.8)}}
 
-
 /* Card titles: ellipsis at rest; on hover an overflowing title scrolls to its end and back. */
 .card-title .tt{display:inline-block;white-space:nowrap}
 .card-title.roll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 14px),transparent)}
@@ -241,39 +231,10 @@ html.app ::selection{background:rgba(183,183,183,0.333)}
 @media(prefers-color-scheme:light){html.app ::selection{background:rgba(183,183,183,0.502)}}
 @media(prefers-color-scheme:light){html.app .search-toggle:focus-visible,html.app .tool-btn:focus-visible{outline-color:rgba(78,78,78,.7)}}
 
-/* Search: a round glass button left of Sort that widens into a field (the Home / Favorites / Search nav is gone). */
+/* Search: a round glass button top-right that widens into a field. */
 @media(max-width:600px){.tools .searchbar{width:42px;height:42px}.tools .search-toggle{width:40px;height:40px}
-.tools .searchbar.open{width:calc(100vw - 78px)}.tools .filter-chip{position:fixed;top:66px;right:14px}}
+.tools .searchbar.open{width:calc(100vw - 28px)}.tools .filter-chip{position:fixed;top:66px;right:14px}}
 @media (prefers-color-scheme: light){.searchbar.on-dark:not(.open) .search-toggle{color:#fff}.searchbar.on-dark:not(.open) .search-toggle svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.28))}}
-
-/* Sort menu: clear liquid glass instead of frosted. Near-clear fill, light blur, refraction map, corner highlights only. */
-.sort-menu{background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,0) 45%,rgba(255,255,255,.05));
-  -webkit-backdrop-filter:blur(1px) saturate(185%) brightness(1.06);backdrop-filter:url(#pc-liquid-panel) blur(.8px) saturate(185%) brightness(1.06);
-  box-shadow:inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.8),inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.5),inset 0 0 18px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.3),0 1px 3px rgba(0,0,0,.2)}
-.sort-menu::after{background:radial-gradient(110% 45% at 20% 0%,rgba(255,255,255,.22),rgba(255,255,255,0) 55%),radial-gradient(80% 40% at 85% 105%,rgba(255,255,255,.12),rgba(255,255,255,0) 60%)}
-.sort-menu button{font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 8px rgba(0,0,0,.35)}
-.sort-menu button:hover{background:rgba(255,255,255,.12)}.sort-menu button.on{color:#fff;font-weight:650}
-@media (prefers-color-scheme: light){
-.sort-menu{background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 45%,rgba(255,255,255,.12));
-  box-shadow:inset 1.5px 1.5px 0 -.5px #fff,inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.85),inset 0 0 18px rgba(255,255,255,.2),0 10px 28px rgba(65,65,65,0.18),0 0 0 .5px rgba(65,65,65,0.1)}
-.sort-menu button{color:#111;text-shadow:0 0 2px rgba(255,255,255,.95),0 0 8px rgba(255,255,255,.7)}
-.sort-menu button:hover{background:rgba(255,255,255,.3)}.sort-menu button.on{color:#000}}
-
-/* Sort menu, CoFilm recipe (.lg + .movie-menu): light lens blur, tinted body, specular glint at two corners. */
-.sort-menu{background:rgba(18,18,22,.46);
-  -webkit-backdrop-filter:blur(1.5px) saturate(1.7) brightness(1.04);backdrop-filter:url(#pc-liquid-panel) blur(1.5px) saturate(1.7) brightness(1.04);
-  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.10),inset 0 -12px 24px -14px rgba(0,0,0,.35),0 10px 34px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.2)}
-.sort-menu::after{background:none}
-.sort-menu::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:2;
-  background:linear-gradient(140deg,rgba(255,255,255,.7) 0%,rgba(255,255,255,.18) 10%,rgba(255,255,255,0) 24%,rgba(255,255,255,0) 76%,rgba(255,255,255,.14) 90%,rgba(255,255,255,.45) 100%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-.sort-menu button{color:#fff;font-weight:500;text-shadow:none}
-.sort-menu button:hover{background:rgba(255,255,255,.12)}.sort-menu button.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
-@media (prefers-color-scheme: light){
-.sort-menu{background:rgba(247,247,249,.62);
-  box-shadow:inset 0 0 0 .5px rgba(23,27,36,.12),inset 0 1px 0 rgba(255,255,255,.35),0 10px 34px rgba(23,27,36,.14),0 1px 3px rgba(23,27,36,.12)}
-.sort-menu button{color:#1b2330;text-shadow:none}
-.sort-menu button:hover{background:rgba(23,27,36,.06)}.sort-menu button.on{background:rgba(23,27,36,.08);color:#111b28}}
 
 /* Search text: no dark halo behind typed letters (it read as grey in light mode). */
 #searchbar input{text-shadow:none}
@@ -546,6 +507,3 @@ html.app .card-title{color:#2a2724}
 @media(prefers-color-scheme:light){.tl b,.shelf-row:not(:has(.clone)) .shelf-item:last-child .tl b{--pk:245,150,192}
 .tl i.lit{background:rgb(245,150,192);box-shadow:0 0 0 6px rgba(245,150,192,.18),0 0 10px rgba(245,150,192,.5)}}
 
-/* Sort button while a temporary order (not the default, Date added) is on: a small dot at its top right. */
-.sortbox:has(.tool-btn.active)::after{content:"";position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35);pointer-events:none}
-@media (prefers-color-scheme: light){.sortbox:has(.tool-btn.active)::after{background:#111;box-shadow:0 0 0 2px rgba(255,255,255,.7)}}
