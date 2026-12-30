@@ -49,8 +49,8 @@ test('the saved listing keeps only what the page reads',async()=>{
     thumbnails:[{id:'0',small:{url:'s'},medium:{url:'m'},large:{url:'L',width:800}}]};
   const slim=slimItem(full);
   assert.equal(isReadyVideo(slim,now),true);
-  assert.equal(thumbnail(slim),'L');assert.equal(durationSeconds(slim),61);assert.equal(artKey(slim),artKey(full));
+  assert.equal(thumbnail(slim),'');assert.equal(durationSeconds(slim),61);assert.equal(artKey(slim),artKey(full));
   assert.deepEqual(slim.pcFolder,{id:'D!f',name:'F'});
   for(const k of ['@content.downloadUrl','@microsoft.graph.downloadUrl','webUrl','createdBy','cTag'])assert.equal(k in slim,false);
-  assert.deepEqual(slim.thumbnails,[{large:{url:"L"}}]);assert.deepEqual(slim.file.hashes,{quickXorHash:"q"});
+  assert.deepEqual(slim.file.hashes,{quickXorHash:"q"});
 });

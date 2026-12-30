@@ -1,14 +1,14 @@
 // Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=d1de4136';
-import {syncFavs} from './actions.mjs?v=d1de4136';
-import {pruneCovers} from './covercache.mjs?v=d1de4136';
-import {findJavScene} from './jav.mjs?v=d1de4136';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=d1de4136';
-import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=d1de4136';
-import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo,slimItem} from './onedrive.mjs?v=d1de4136';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=d1de4136';
-import {findScene,parseFilename} from './vmg.mjs?v=d1de4136';
-import {inApp,scheduleRender,render} from './wall.mjs?v=d1de4136';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=cc2d55ca';
+import {syncFavs} from './actions.mjs?v=cc2d55ca';
+import {pruneCovers} from './covercache.mjs?v=cc2d55ca';
+import {findJavScene} from './jav.mjs?v=cc2d55ca';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=cc2d55ca';
+import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=cc2d55ca';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo,slimItem} from './onedrive.mjs?v=cc2d55ca';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=cc2d55ca';
+import {findScene,parseFilename} from './vmg.mjs?v=cc2d55ca';
+import {inApp,scheduleRender,render} from './wall.mjs?v=cc2d55ca';
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;export const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 let coverFiles={};S.artFiles={};S.artFull={};S.artIds={};S.fresh=new Set();
