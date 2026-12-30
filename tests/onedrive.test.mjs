@@ -52,5 +52,5 @@ test('the saved listing keeps only what the page reads',async()=>{
   assert.equal(thumbnail(slim),'L');assert.equal(durationSeconds(slim),61);assert.equal(artKey(slim),artKey(full));
   assert.deepEqual(slim.pcFolder,{id:'D!f',name:'F'});
   for(const k of ['@content.downloadUrl','@microsoft.graph.downloadUrl','webUrl','createdBy','cTag'])assert.equal(k in slim,false);
-  assert.ok(JSON.stringify(slim).length<JSON.stringify(full).length/2);
+  assert.deepEqual(slim.thumbnails,[{large:{url:"L"}}]);assert.deepEqual(slim.file.hashes,{quickXorHash:"q"});
 });
