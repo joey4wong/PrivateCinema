@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=7c57c62f';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=7c57c62f';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=7c57c62f';
-import {stopPreview} from './preview.mjs?v=7c57c62f';
-import {renderShelves} from './shelf.mjs?v=7c57c62f';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=c86651d4';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=c86651d4';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=c86651d4';
+import {stopPreview} from './preview.mjs?v=c86651d4';
+import {renderShelves} from './shelf.mjs?v=c86651d4';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -164,3 +164,6 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(t instanceof HTMLButtonElement)t.blur();
   if(space){if(!e.repeat)v.paused?v.play().catch(()=>{}):v.pause();return;}
   const end=Number.isFinite(v.duration)?v.duration:Infinity;v.currentTime=Math.max(0,Math.min(end,(v.currentTime||0)+step));flash(step>0?'+10s':'−10s');});
+// The FluxDown browser extension puts a floating download button (<fluxdown-float>) over any <video>.
+// Not wanted here. Its shadow root sets :host{all:initial !important}, so CSS cannot hide it: remove it whenever it appears.
+{const noFloat=()=>{for(const e of document.querySelectorAll('fluxdown-float'))e.remove();};noFloat();new MutationObserver(noFloat).observe(document.documentElement,{childList:true,subtree:true});}
