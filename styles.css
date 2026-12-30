@@ -251,9 +251,13 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .shelf{margin:0 0 34px}
 .shelf-h{margin:0 0 14px;font-size:26px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
 .all-h{margin:4px 0 18px;scroll-margin-top:80px}
-.shelf-row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -28px;padding:0 28px 6px;scroll-padding:0 28px}
+/* Exactly three whole cards, the first one on the content edge (under the title, in line with Folders): the row is
+   clipped at that edge so no sliver of the previous card shows, and it reaches 22px past the right edge, the gap
+   each card keeps on its right, so the third card ends on the content edge too. Two cards on narrow screens. */
+.shelf-row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -22px 0 0;padding:0 0 6px;scroll-padding:0}
 .shelf-row::-webkit-scrollbar{display:none}
-.shelf-item{flex:none;width:clamp(300px,44vw,520px);scroll-snap-align:start}
+.shelf-item{flex:none;width:calc(100% / 3);scroll-snap-align:start}
+@media(max-width:900px){.shelf-item{width:50%}}
 .tl{display:flex;align-items:center;gap:10px;height:30px;margin:0 0 12px;color:var(--muted);font-size:17px;font-weight:600}
 .tl i{flex:none;width:12px;height:12px;border-radius:50%;background:#c9c9c9;box-shadow:0 0 0 6px rgba(255,255,255,.12)}
 .tl span{flex:none;white-space:nowrap}

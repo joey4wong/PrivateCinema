@@ -1,16 +1,16 @@
 // The wall: cards, search, filter, the fixed order (newest upload first) and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=c7743516';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=c7743516';
-import {fillPoster} from './covers.mjs?v=c7743516';
-import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=c7743516';
-import {fmtSize,performerName} from './lib.mjs?v=c7743516';
-import {tidyJavNames} from './library.mjs?v=c7743516';
-import {durationSeconds} from './onedrive.mjs?v=c7743516';
-import {play,paintResume,close} from './player.mjs?v=c7743516';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=c7743516';
-import {renderShelves,coverSig} from './shelf.mjs?v=c7743516';
-import {parseGeneric} from './tpdb.mjs?v=c7743516';
-import {parseFilename,seconds} from './vmg.mjs?v=c7743516';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=6c95d262';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=6c95d262';
+import {fillPoster} from './covers.mjs?v=6c95d262';
+import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=6c95d262';
+import {fmtSize,performerName} from './lib.mjs?v=6c95d262';
+import {tidyJavNames} from './library.mjs?v=6c95d262';
+import {durationSeconds} from './onedrive.mjs?v=6c95d262';
+import {play,paintResume,close} from './player.mjs?v=6c95d262';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=6c95d262';
+import {renderShelves,coverSig} from './shelf.mjs?v=6c95d262';
+import {parseGeneric} from './tpdb.mjs?v=6c95d262';
+import {parseFilename,seconds} from './vmg.mjs?v=6c95d262';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
