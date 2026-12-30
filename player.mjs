@@ -1,9 +1,8 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,linkFor,forgetLink,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=cc2d55ca';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=cc2d55ca';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=cc2d55ca';
-import {stopPreview} from './preview.mjs?v=cc2d55ca';
-import {renderShelves} from './shelf.mjs?v=cc2d55ca';
+import {S,$,debug,ownerUrl,linkFor,forgetLink,typing,toggleFullscreen,newVideo,overlay,host,store} from './core.mjs?v=89213c24';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=89213c24';
+import {stopPreview} from './preview.mjs?v=89213c24';
+import {renderShelves} from './shelf.mjs?v=89213c24';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -52,24 +51,20 @@ function addVolume(video){
 }
 // ---- Subtitles: Name.srt / Name.zh.srt / Name.vtt in the video's folder, converted to WebVTT and attached as <track>.
 // The native controls (Chrome's CC button, Safari's subtitle menu, iPhone full screen) then list and show them.
-async function fetchSubtitle(sub,refresh){
-  let url=sub.url;
-  for(let attempt=0;attempt<2;attempt++){
-    if(url){try{const r=await fetch(url);if(r.ok)return decodeSubtitle(new Uint8Array(await r.arrayBuffer()));debug('subtitle HTTP',r.status,sub.name);}catch(e){debug('subtitle fetch',e);}}
-    if(attempt||!refresh)break;url=await refresh(sub);
-  }
+// The listing carries no download links (onedrive.mjs), so each subtitle's link comes from Graph when it is needed;
+// one more try with a new link if the first fails.
+async function fetchSubtitle(sub){
+  for(let attempt=0;attempt<2;attempt++){const url=await ownerUrl(sub);
+    if(url){try{const r=await fetch(url);if(r.ok)return decodeSubtitle(new Uint8Array(await r.arrayBuffer()));debug('subtitle HTTP',r.status,sub.name);}catch(e){debug('subtitle fetch',e);}}}
   throw new Error('Subtitle unavailable: '+sub.name);
 }
 async function addSubtitles(el,file,version){
   // Opened before the library listing finished (right after a page load): subtitles are only known once it is in.
   if(S.listing){try{await S.listing;}catch{}if(version!==S.loadVersion||S.player!==el)return;}
   const subs=subtitlesFor(file,S.subs);if(!subs.length)return;
-  // Download links expire: on failure, list the share again once and use the fresh link.
-  let fresh=null;const refresh=async sub=>{try{fresh||=listLibrary();const list=await fresh;S.subs=list.subs||S.subs;
-    return (Object.values(list.subs||{}).flat().find(x=>x.id===sub.id)||{}).url||'';}catch(e){debug('subtitle refresh',e);return '';}};
   el.__subUrls=[];let first=true;
   for(const sub of subs){
-    let text;try{text=await fetchSubtitle(sub,refresh);}catch(e){debug(e);continue;}
+    let text;try{text=await fetchSubtitle(sub);}catch(e){debug(e);continue;}
     if(version!==S.loadVersion||S.player!==el)return;
     const url=URL.createObjectURL(new Blob([srtToVtt(text)],{type:'text/vtt'}));el.__subUrls.push(url);
     const tr=document.createElement('track');tr.kind='subtitles';tr.label=sub.label;if(sub.lang)tr.srclang=sub.lang;tr.src=url;
@@ -96,8 +91,7 @@ export async function play(item){
   // Signed in: ask Graph for this one file's link first (about 0.3 s). The saved listing shown right after a page load
   // has no download links, and waiting for the full OneDrive listing took 6-10+ s before the first video could start.
   // The listing's own link is only the fallback (not signed in, or Graph failed).
-  if(file){message('Loading player…');url=await linkFor(file)||'';if(version!==S.loadVersion)return;
-    if(!url){if(!downloadUrl(file)){file=await withDownloadUrl(file);if(version!==S.loadVersion)return;}url=downloadUrl(file);}}
+  if(file){message('Loading player…');url=await linkFor(file)||'';if(version!==S.loadVersion)return;}
   else url=allowedUrl(item.video);
   if(!url){message('Video source not connected yet.');return;}
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
@@ -111,7 +105,6 @@ export async function play(item){
       refreshed=true;const position=el.currentTime;
       try{
         forgetLink(file.id);let newUrl=await linkFor(file);
-        if(!newUrl){S.driveItems=await listLibrary();S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
         if(!newUrl||version!==S.loadVersion)throw new Error('Video URL unavailable');debug('video error, retrying with a fresh URL',el.error);
         el.src=newUrl;
         if(position>0)el.addEventListener('loadedmetadata',()=>{el.currentTime=position;},{once:true});

@@ -1,33 +1,32 @@
 // Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=cc2d55ca';
-import {syncFavs} from './actions.mjs?v=cc2d55ca';
-import {pruneCovers} from './covercache.mjs?v=cc2d55ca';
-import {findJavScene} from './jav.mjs?v=cc2d55ca';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=cc2d55ca';
-import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=cc2d55ca';
-import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo,slimItem} from './onedrive.mjs?v=cc2d55ca';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=cc2d55ca';
-import {findScene,parseFilename} from './vmg.mjs?v=cc2d55ca';
-import {inApp,scheduleRender,render} from './wall.mjs?v=cc2d55ca';
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=89213c24';
+import {syncFavs} from './actions.mjs?v=89213c24';
+import {pruneCovers} from './covercache.mjs?v=89213c24';
+import {findJavScene} from './jav.mjs?v=89213c24';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=89213c24';
+import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=89213c24';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo,slimItem} from './onedrive.mjs?v=89213c24';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=89213c24';
+import {findScene,parseFilename} from './vmg.mjs?v=89213c24';
+import {inApp,scheduleRender,render} from './wall.mjs?v=89213c24';
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;export const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
-let coverFiles={};S.artFiles={};S.artFull={};S.artIds={};S.fresh=new Set();
+let coverFiles={};S.artFiles={};S.artIds={};S.fresh=new Set();
 // Saved listings from before v63 keyed fanart by name only; re-key them to folder + name.
 const rekeyArt=(ids,items)=>{if(!ids||Object.keys(ids).every(k=>k.includes('/')))return ids||{};const out={};
   for(const f of items){const old=String(f.name||'').replace(/\.[^.]+$/,'').toLowerCase();if(ids[old])out[artKey(f)]=ids[old];}return out;};
 export const localArt=file=>S.artFiles[artKey(file)]||'';
-const localArtFull=file=>{const f=S.artFull[artKey(file)]||'';return f&&f!==localArt(file)?f:'';};
 // Entries are keyed by OneDrive item id; a re-uploaded file (new id, e.g. MKV re-muxed to MP4) falls back to the same filename stem.
 const stemOf=n=>String(n||"").replace(/\.[^.]+$/,"").toLowerCase();
 function metaFor(file){const map=jm();const hit=map[file?.id];if(hit)return hit;const st=stemOf(file?.name);if(!st)return null;for(const v of Object.values(map))if(v&&v.name&&stemOf(v.name)===st)return v;return null;}
 function metaScene(file){const m=metaFor(file);if(m?.manual&&!m.code){// OnlyFans and other hand-labelled videos: details from the file, cover is the same-name fanart (or OneDrive's thumbnail).
-    const own=[localArt(file),localArtFull(file)].filter(Boolean),poster=own[0]||thumbnail(file);
+    const own=[localArt(file)].filter(Boolean),poster=own[0]||thumbnail(file);
     return {site:'manual',ver:1,code:'',censored:false,label:String(m.label||''),title:m.title||titleFromFile(file.name),date:m.date||'',performers:m.performers||[],
       runLength:'',poster,posterAlt:own.slice(1),thumb:poster,url:'',jacket:false,slug:''};}
   if(!m?.code)return null;
   // Censored: AV Entertainment's large jacket (1280px) first, the JavBus copy in OneDrive (750px) as backup.
   // Uncensored: the OneDrive copy first (studio images often block hotlinking).
-  const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=[localArt(file),localArtFull(file),...(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c])].filter(Boolean); // same-name fanart in OneDrive first
+  const own=m.coverFile&&coverFiles[m.coverFile],c=m.covers||[],covers=[localArt(file),...(m.censored?[...c.slice(0,2),own,...c.slice(2)]:[own,...c])].filter(Boolean); // same-name fanart in OneDrive first
   return {site:'jav',ver:4,code:m.code,censored:!!m.censored,label:prettyLabel(m.label),title:m.title||m.code,date:m.date||'',performers:m.performers||[],
     runLength:'',poster:covers[0]||'',posterAlt:covers.slice(1),thumb:covers[0]||'',url:'',jacket:!!m.jacket,slug:m.code.toLowerCase()};}
 async function loadJavMeta(url){if(!url)return;try{const r=await fetch(url);if(!r.ok)return;const j=await r.json();
@@ -50,7 +49,7 @@ function cachedMatch(file){const side=metaScene(file);if(side)return {status:'ma
   // A miss (none/ambiguous) is only trusted for 10 minutes, so one bad lookup cannot leave a card without a cover for a day.
   const ttl=v.result.status==='matched'?30*864e5:6e5;return Date.now()-v.t<ttl?v.result:null;}
 function applyScene(item,scene){if(scene.site!=='jav'&&scene.site!=='manual'){const c=castFor(item.driveItem);if(c)scene={...scene,performers:c};}item._meta=null;item.scene=scene;item.title=scene.title;const local=localArt(item.driveItem);
-  item.altPosters=local?[localArtFull(item.driveItem),scene.poster].filter(u=>u&&u!==local):[];item.poster=local||scene.poster||item.fallback.poster;item.posterKind='official';
+  item.altPosters=local?[scene.poster].filter(u=>u&&u!==local):[];item.poster=local||scene.poster||item.fallback.poster;item.posterKind='official';
   item.subtitle=[scene.label,scene.date,scene.performers.slice(0,2).join(', ')].filter(Boolean).join(' · ');}
 // Only for a tie the listing could not break. The share link's download.aspx is throttled per file (HTTP 429 for
 // about an hour after a whole-file request), which would also block playing that video, so probe only through the
@@ -120,7 +119,7 @@ export async function openLibrary(){
     else if(S.driveItems.length&&!$('unlock').hidden)build();}
   const shownCached=!!(saved?.link===S.source&&S.entries.length);
   S.listing=listLibrary();
-  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}
+  try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}
   catch(e){if(!shownCached||e?.signIn)throw e;render();return;}
   finally{S.listing=null;}S.lastLoad=Date.now();
   store.set(LIST,{link:S.source,items:S.driveItems.map(slimItem),artIds:S.artIds});

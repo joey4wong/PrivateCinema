@@ -1,10 +1,9 @@
 // Shared basics: DOM handles, shared state (S), localStorage store, small helpers. Imports no other app module,
 // so it is always evaluated first and its constants are safe to use at the top level of every module.
-import {detectJav,parseNamed} from './jav.mjs?v=cc2d55ca';
-import {ownerDownloadUrl} from './msauth.mjs?v=cc2d55ca';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=cc2d55ca';
-import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=cc2d55ca';
-import {makeClient,parseFilename} from './vmg.mjs?v=cc2d55ca';
+import {detectJav,parseNamed} from './jav.mjs?v=89213c24';
+import {ownerDownloadUrl} from './msauth.mjs?v=89213c24';
+import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=89213c24';
+import {makeClient,parseFilename} from './vmg.mjs?v=89213c24';
 // Shared mutable state (was top-level lets in app.js).
 export const S={};
 export const $ = id => document.getElementById(id);
@@ -12,7 +11,7 @@ export const $ = id => document.getElementById(id);
 const DEBUG=new URLSearchParams(location.search).has('debug');
 export const debug=(...a)=>{if(DEBUG)console.warn('[pc]',...a);};
 // Shared helpers: the drive a file lives in, the signed-in owner's download link, a key press while typing,
-// full screen of the whole player box, and the listing refresh needed when a saved item has no download URL.
+// full screen of the whole player box.
 export const driveIdOf=file=>file.parentReference?.driveId||String(file.id).split('!')[0];
 export const ownerUrl=file=>ownerDownloadUrl(driveIdOf(file),file.id);
 // Graph download links kept 30 minutes per file (they work for about an hour): the hover preview and the player share
@@ -24,9 +23,6 @@ export async function linkFor(file){const hit=links.get(file.id);if(hit&&Date.no
 export const forgetLink=id=>links.delete(id);
 export const typing=t=>t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||!!t?.isContentEditable;
 export const toggleFullscreen=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});};
-export async function withDownloadUrl(file){if(downloadUrl(file))return file;
-  try{if(S.listing)await S.listing;else{S.driveItems=await listLibrary();S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();}}catch(e){debug('listing refresh',e);}
-  return S.driveItems.find(x=>x.id===file.id)||file;}
 export function newVideo(){const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';return el;}
 export const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
 S.current=null;S.deleted=new Set();S.lastLoad=0;S.listing=null;S.entries=[];S.player=null;S.loadVersion=0;S.source='';S.driveItems=[];S.subs={};

@@ -1,6 +1,6 @@
 // Reads the library folder from the owner's OneDrive through Microsoft Graph, signed in (msauth.mjs).
 // No share link and no anonymous token: only the signed-in owner can list or play anything.
-import {accessToken} from './msauth.mjs?v=cc2d55ca';
+import {accessToken,ownerDownloadUrl} from './msauth.mjs?v=89213c24';
 const GRAPH='https://graph.microsoft.com/v1.0';
 // The library folder ("Vixen" in the owner's OneDrive). An item id survives renames and moves.
 export const LIBRARY={drive:'7425753D42513F15',id:'7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095'};
@@ -26,40 +26,53 @@ export const isReadyVideo=(item,now=Date.now())=>{
   const changed=Date.parse(item.lastModifiedDateTime||item.createdDateTime||''),created=Date.parse(item.createdDateTime||'');
   return (Number.isFinite(changed)&&now-changed>=10*60*1000)||(Number.isFinite(created)&&now-created>=30*60*1000);
 };
+// The listing asks only for the fields the page reads, and only the large thumbnail. Graph's default item (every field,
+// thumbnails in every size, a download link per file) made the root folder (535 items) take 6-7 s and 2.7 MB in two
+// pages; this way it is one page of about 0.9 MB in about 2.4 s (measured 2026-12-30). $select drops the download links,
+// so the few files that need one (.cinema-meta.json, .conflux.json, fanart without a thumbnail yet) get it from Graph
+// one by one (linkOf); videos and subtitles get theirs when they are played.
+const TOP=1000;
+const SLIM='$select=id,name,size,file,folder,video,createdDateTime,lastModifiedDateTime,parentReference,eTag&$expand=thumbnails($select=large)';
+const childrenUrl=(drive,id,query)=>`${GRAPH}/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/children?$top=${TOP}${query?'&'+query:''}`;
+const linkOf=item=>ownerDownloadUrl(item.parentReference?.driveId||LIBRARY.drive,item.id);
 export async function listLibrary(){
-  // No $select: Graph leaves out the download URL whenever $select is used. The default fields include the
-  // video facet (duration) and the file hashes that isReadyVideo needs.
-  const query='$expand=thumbnails';
-  const first=await get(`${GRAPH}/drives/${encodeURIComponent(LIBRARY.drive)}/items/${encodeURIComponent(LIBRARY.id)}/children?$top=500&${query}`);
-  // Subfolders are listed in parallel; results keep folder order.
+  const first=await get(childrenUrl(LIBRARY.drive,LIBRARY.id,SLIM));
   // .cinema-meta.json in the folder root holds Japanese metadata (code, censored, cast, covers) written by Vixen AutoNamer.
-  // Vixen/.covers holds cover images copied from JavBus (they only load with a JavBus referer).
-  let metaUrl='',castUrl='';const coverUrls={},artUrls={},artFull={},artIds={},subs={};
+  // Vixen/.covers held cover images copied from JavBus (they only load with a JavBus referer); that folder is listed
+  // with Graph's default fields, because its images are used through their download links.
+  let metaUrl=Promise.resolve(''),castUrl=Promise.resolve('');const coverUrls={},artUrls={},artIds={},subs={},pendingArt=[];
   // A video inside a subfolder of the library (any depth) is tagged with the top-level subfolder it sits in
   // (pcFolder {id,name}); Home shows that subfolder as its own folder. Folders starting with "." are not shown.
   async function walk(data,depth,covers=false,dir=null){const out=[];
-    while(data){const parts=[];
+    while(data){
+      // The next page is requested now, not after every subfolder of this page has been listed.
+      const next=data['@odata.nextLink']?get(data['@odata.nextLink']):null;next?.catch(()=>{});
+      const parts=[];
       for(const item of data.value||[]){
-        if(depth===0&&item.file&&item.name==='.cinema-meta.json')metaUrl=item['@content.downloadUrl']||'';
-        if(depth===0&&item.file&&item.name==='.conflux.json')castUrl=item['@content.downloadUrl']||'';
+        if(depth===0&&item.file&&item.name==='.cinema-meta.json')metaUrl=linkOf(item).then(u=>u||'');
+        if(depth===0&&item.file&&item.name==='.conflux.json')castUrl=linkOf(item).then(u=>u||'');
         // Name-fanart.jpg next to a video (Infuse artwork written by Vixen AutoNamer): the card image for Name.mp4.
         // Cards use OneDrive's thumbnail CDN (same host as video thumbnails). Loading 60+ originals at once
-        // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only a fallback.
+        // through download.aspx gets HTTP 429 from OneDrive (seen 2026-12-14), so the original is only used while
+        // OneDrive has no thumbnail for a new image yet.
         if(item.file&&/-fanart\.jpe?g$/i.test(item.name||'')){const k=artKey(item,item.name.replace(/-fanart\.jpe?g$/i,''));
-          artUrls[k]=thumbnail(item)||item['@content.downloadUrl']||'';artFull[k]=item['@content.downloadUrl']||'';artIds[k]=imageKey(item);continue;}
+          artIds[k]=imageKey(item);const th=thumbnail(item);if(th)artUrls[k]=th;else pendingArt.push(linkOf(item).then(u=>{if(u)artUrls[k]=u;}));continue;}
         // Name.srt / Name.zh.srt / Name.vtt next to a video: subtitles, grouped by folder (see subtitlesFor in lib.mjs).
-        if(item.file&&/\.(srt|vtt)$/i.test(item.name||'')){const f=item.parentReference?.id||'';(subs[f]||=[]).push({id:item.id,name:item.name,url:item['@content.downloadUrl']||''});continue;}
+        if(item.file&&/\.(srt|vtt)$/i.test(item.name||'')){const f=item.parentReference?.id||'';(subs[f]||=[]).push({id:item.id,name:item.name});continue;}
         if(covers&&item.file&&/\.(jpe?g|png|webp)$/i.test(item.name||'')){coverUrls[item.name]=item['@content.downloadUrl']||'';continue;}
         if(isReadyVideo(item)){if(dir)item.pcFolder=dir;else delete item.pcFolder;parts.push([item]);}
         else if(item.folder&&depth<4&&item.parentReference?.driveId){const sub=depth===0?(String(item.name||'').startsWith('.')?null:{id:item.id,name:item.name}):dir;
-          parts.push(get(`${GRAPH}/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}/children?$top=500&${query}`).then(d=>walk(d,depth+1,depth===0&&item.name==='.covers',sub)));}
+          const isCovers=depth===0&&item.name==='.covers';
+          parts.push(get(childrenUrl(item.parentReference.driveId,item.id,isCovers?'':SLIM)).then(d=>walk(d,depth+1,isCovers,sub)));}
       }
       for(const part of await Promise.all(parts))out.push(...part);
-      data=data['@odata.nextLink']?await get(data['@odata.nextLink']):null;
+      data=next?await next:null;
     }
     return out;
   }
-  const list=await walk(first,0);list.metaUrl=metaUrl;list.castUrl=castUrl;list.coverUrls=coverUrls;list.artUrls=artUrls;list.artFull=artFull;list.artIds=artIds;list.subs=subs;return list;
+  const list=await walk(first,0);await Promise.all(pendingArt);
+  [list.metaUrl,list.castUrl]=await Promise.all([metaUrl,castUrl]);
+  list.coverUrls=coverUrls;list.artUrls=artUrls;list.artIds=artIds;list.subs=subs;return list;
 }
 // Key that pairs a video with its Name-fanart.jpg: folder id + lower-case name stem, so two videos with the same
 // name in different subfolders never share a card image.

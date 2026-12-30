@@ -1,9 +1,8 @@
 // Hover preview on covers (desktop): muted playback with a seek bar.
-import {S,linkFor} from './core.mjs?v=cc2d55ca';
-import {clock} from './lib.mjs?v=cc2d55ca';
-import {downloadUrl} from './onedrive.mjs?v=cc2d55ca';
-import {savedPos} from './player.mjs?v=cc2d55ca';
-import {metaOf} from './wall.mjs?v=cc2d55ca';
+import {S,linkFor} from './core.mjs?v=89213c24';
+import {clock} from './lib.mjs?v=89213c24';
+import {savedPos} from './player.mjs?v=89213c24';
+import {metaOf} from './wall.mjs?v=89213c24';
 // ---- Hover preview on the wall (desktop only) ----
 // Rest the pointer on a cover for 0.5 s: the original file plays muted from the start, straight from OneDrive.
 // A thin bar along the bottom of the cover can be clicked or dragged to jump. Inside the bar nothing opens
@@ -11,7 +10,7 @@ import {metaOf} from './wall.mjs?v=cc2d55ca';
 // dragging) stops the preview and drops the connection, so nothing keeps downloading.
 const canPreview=matchMedia('(hover:hover) and (pointer:fine)').matches;
 let pv=null;S.pvNoClick=0;
-async function previewUrl(file){return await linkFor(file)||downloadUrl(S.driveItems.find(x=>x.id===file.id)||file);}
+const previewUrl=linkFor;
 // The card whose preview is playing (wall or Continue Watching), or null.
 export const previewingCard=()=>pv?.card||null;
 export function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);clearTimeout(p.seekT);

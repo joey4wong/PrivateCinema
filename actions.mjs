@@ -1,11 +1,11 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,withDownloadUrl,CACHE,LIST,store} from './core.mjs?v=cc2d55ca';
-import {jm} from './library.mjs?v=cc2d55ca';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=cc2d55ca';
-import {listLibrary,artKey,downloadUrl,isVideoName,slimItem} from './onedrive.mjs?v=cc2d55ca';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=cc2d55ca';
-import {renderShelves} from './shelf.mjs?v=cc2d55ca';
-import {render} from './wall.mjs?v=cc2d55ca';
+import {S,$,debug,driveIdOf,ownerUrl,CACHE,LIST,store} from './core.mjs?v=89213c24';
+import {jm} from './library.mjs?v=89213c24';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=89213c24';
+import {listLibrary,artKey,isVideoName,slimItem} from './onedrive.mjs?v=89213c24';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=89213c24';
+import {renderShelves} from './shelf.mjs?v=89213c24';
+import {render} from './wall.mjs?v=89213c24';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -18,8 +18,7 @@ const DOWNLOAD='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="tru
 async function downloadVideo(item){
   let file=item?.driveItem;if(!file)return;
   toast('Preparing download…');
-  let url=await ownerUrl(file);
-  if(!url){file=await withDownloadUrl(file);url=downloadUrl(file);}
+  const url=await ownerUrl(file);
   if(!url){toast('Could not get a download link. Try again in a moment.');return;}
   // A hidden iframe instead of clicking a link: a link click to another site made the browser (Aside) open its
   // link-preview window over the page as well as downloading. The iframe only hands the file to the downloads list.
@@ -58,11 +57,11 @@ export async function removeVideo(item,wrap){
       if(still){putBack();signOut({forgetAccount:true});toast('Not deleted: this Microsoft account cannot see the file.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item),{interactive:true})});return;}}
     // Its info, cover and fanart go too (to the recycle bin, same as the video).
     let extras=null;try{extras=await deleteCompanions(driveId,file,isVideoName);}catch(e){debug('delete companions',e);}
-    const art=S.artFiles[stem],artF=S.artFull[stem],artI=S.artIds[stem];delete S.artFiles[stem];delete S.artFull[stem];delete S.artIds[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
+    const art=S.artFiles[stem],artI=S.artIds[stem];delete S.artFiles[stem];delete S.artIds[stem];const metaEntry=jm()[file.id];if(metaEntry){delete jm()[file.id];}
     Object.keys(localStorage).filter(k=>k.startsWith(CACHE+file.id+':')).forEach(k=>localStorage.removeItem(k));
     const n=extras?.files?.length||0;
     toast(`Deleted “${item.title}”${n?` and ${n} related file${n>1?'s':''}`:''}`,{label:'Undo',run:async()=>{try{await restoreItem(driveId,file.id);await restoreCompanions(driveId,extras);
-      if(art)S.artFiles[stem]=art;if(artF)S.artFull[stem]=artF;if(artI)S.artIds[stem]=artI;if(metaEntry)jm()[file.id]=metaEntry;putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
+      if(art)S.artFiles[stem]=art;if(artI)S.artIds[stem]=artI;if(metaEntry)jm()[file.id]=metaEntry;putBack();toast(`Restored “${item.title}”`);}catch{toast('Could not undo. Restore it from the OneDrive recycle bin.');}}});}
   catch(e){putBack();
     if(e?.status===401){toast('Microsoft needs you to sign in again.',{label:'Sign in',run:()=>signInThen(()=>removeVideo(item))});return;}
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
