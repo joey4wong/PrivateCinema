@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=4db7d58c';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=4db7d58c';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=4db7d58c';
-import {stopPreview} from './preview.mjs?v=4db7d58c';
-import {renderShelves} from './shelf.mjs?v=4db7d58c';
+import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=84bbe5db';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=84bbe5db';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=84bbe5db';
+import {stopPreview} from './preview.mjs?v=84bbe5db';
+import {renderShelves} from './shelf.mjs?v=84bbe5db';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -61,6 +61,8 @@ async function fetchSubtitle(sub,refresh){
   throw new Error('Subtitle unavailable: '+sub.name);
 }
 async function addSubtitles(el,file,version){
+  // Opened before the library listing finished (right after a page load): subtitles are only known once it is in.
+  if(S.listing){try{await S.listing;}catch{}if(version!==S.loadVersion||S.player!==el)return;}
   const subs=subtitlesFor(file,S.subs);if(!subs.length)return;
   // Download links expire: on failure, list the share again once and use the fresh link.
   let fresh=null;const refresh=async sub=>{try{fresh||=listLibrary();const list=await fresh;S.subs=list.subs||S.subs;
@@ -90,12 +92,14 @@ function message(text){dropPlayer();host.replaceChildren();const n=document.crea
 export async function play(item){
   stopPreview();
   const version=++S.loadVersion;S.current=item;dialogBox.style.removeProperty('--ar');$('delNow').hidden=!item.driveItem;$('playerTitle').textContent=item.title;overlay.hidden=false;document.body.style.overflow='hidden';$('close').focus();
-  let file=item.driveItem;
-  if(file&&!downloadUrl(file)){message('Loading player…');file=await withDownloadUrl(file);if(version!==S.loadVersion)return;}
-  let url=file?downloadUrl(file):allowedUrl(item.video);if(!url){message('Video source not connected yet.');return;}
-  // Signed in: use the owner's Graph link; the share link gets HTTP 429 per file after heavy use.
-  if(file){const own=await ownerUrl(file);if(version!==S.loadVersion)return;if(own)url=own;}
-  message('Loading player…');
+  let file=item.driveItem,url='';
+  // Signed in: ask Graph for this one file's link first (about 0.3 s). The saved listing shown right after a page load
+  // has no download links, and waiting for the full OneDrive listing took 6-10+ s before the first video could start.
+  // The listing's own link is only the fallback (not signed in, or Graph failed).
+  if(file){message('Loading player…');url=await ownerUrl(file)||'';if(version!==S.loadVersion)return;
+    if(!url){if(!downloadUrl(file)){file=await withDownloadUrl(file);if(version!==S.loadVersion)return;}url=downloadUrl(file);}}
+  else url=allowedUrl(item.video);
+  if(!url){message('Video source not connected yet.');return;}
   // Let the browser request OneDrive's preauthenticated URL directly. The custom
   // Range adapter can stall at 00:00 even when the same URL plays natively.
   if(file){
