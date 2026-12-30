@@ -1,16 +1,16 @@
 // The wall: cards, search, filter, sort, the top nav and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=30e475b0';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=30e475b0';
-import {fillPoster} from './covers.mjs?v=30e475b0';
-import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=30e475b0';
-import {fmtSize,performerName} from './lib.mjs?v=30e475b0';
-import {tidyJavNames} from './library.mjs?v=30e475b0';
-import {durationSeconds} from './onedrive.mjs?v=30e475b0';
-import {play,paintResume,close} from './player.mjs?v=30e475b0';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=30e475b0';
-import {renderShelves,coverSig} from './shelf.mjs?v=30e475b0';
-import {parseGeneric} from './tpdb.mjs?v=30e475b0';
-import {parseFilename,seconds} from './vmg.mjs?v=30e475b0';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=58bbd966';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=58bbd966';
+import {fillPoster} from './covers.mjs?v=58bbd966';
+import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=58bbd966';
+import {fmtSize,performerName} from './lib.mjs?v=58bbd966';
+import {tidyJavNames} from './library.mjs?v=58bbd966';
+import {durationSeconds} from './onedrive.mjs?v=58bbd966';
+import {play,paintResume,close} from './player.mjs?v=58bbd966';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=58bbd966';
+import {renderShelves,coverSig} from './shelf.mjs?v=58bbd966';
+import {parseGeneric} from './tpdb.mjs?v=58bbd966';
+import {parseFilename,seconds} from './vmg.mjs?v=58bbd966';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
@@ -85,8 +85,11 @@ search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();c
 $('close').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(S.menuEl){closeMenu();return;}if(!overlay.hidden)close();else if(!sortMenu.hidden){setSortMenu(false);sortToggle.focus();}else if(searchOpen())closeSearch();else if(S.filter)setFilter(null);else if(trayOpen())closeTray();});{let t=0;search.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,120);});}
 // ---- Card meta (performers · label · date · size), click a name/label to filter, sort ----
-const SORT_KEY='pc:sort:v1',SORTS=['released','added','duration','random'];
-let sortState=(()=>{const v=store.get(SORT_KEY);return v&&SORTS.includes(v.key)&&(v.dir===1||v.dir===-1)?v:{key:'added',dir:-1};})();S.filter=null;
+// Date added, newest first, is the fixed order (the owner's choice, 2026-12-30): it is not in the sort menu and no
+// choice is saved, so every visit opens with it. The menu holds temporary alternatives: the first click picks one
+// (newest / longest first), the second reverses it, the third goes back to the default. Random: the second click goes back.
+const DEFAULT_SORT={key:'added',dir:-1};
+let sortState={...DEFAULT_SORT};store.del('pc:sort:v1');S.filter=null;
 const randRank=new Map();
 // Parsed once per item and reused (sorting calls this for every comparison). applyScene() clears it, because
 // matching and tidyJavNames() change the scene; a new listing builds new items.
@@ -127,12 +130,15 @@ function setFilter(next){S.filter=next;render();window.scrollTo({top:0,behavior:
 const sortToggle=$('sortToggle'),sortMenu=$('sortMenu'),chip=$('filterChip');
 function updateTools(){chip.hidden=!S.filter;$('filterText').textContent=S.filter?.value||'';
   for(const b of sortMenu.querySelectorAll('[data-sort]')){const on=b.dataset.sort===sortState.key;b.setAttribute('aria-checked',String(on));b.classList.toggle('on',on);
-    b.querySelector('b').textContent=on?(sortState.key==='random'?'↻':sortState.dir<0?'↓':'↑'):'';}}
+    b.querySelector('b').textContent=on?(sortState.key==='random'?'↻':sortState.dir<0?'↓':'↑'):'';}
+  // The Sort button shows a dot while a temporary order replaces the default.
+  sortToggle.classList.toggle('active',sortState.key!==DEFAULT_SORT.key);}
 function setSortMenu(open){sortMenu.hidden=!open;sortToggle.setAttribute('aria-expanded',String(open));}
 sortToggle.addEventListener('click',e=>{e.stopPropagation();setSortMenu(sortMenu.hidden);});
 sortMenu.addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;const key=b.dataset.sort;
-  if(key==='random')randRank.clear();
-  sortState=key===sortState.key&&key!=='random'?{key,dir:-sortState.dir}:{key,dir:key===sortState.key?sortState.dir:-1};
-  store.set(SORT_KEY,sortState);setSortMenu(false);render();});
+  if(key!==sortState.key){if(key==='random')randRank.clear();sortState={key,dir:-1};}
+  else if(key!=='random'&&sortState.dir<0)sortState={key,dir:1};
+  else sortState={...DEFAULT_SORT};
+  setSortMenu(false);render();});
 document.addEventListener('click',e=>{if(!sortMenu.hidden&&!e.target.closest('.sortbox'))setSortMenu(false);});
 chip.addEventListener('click',()=>setFilter(null));
