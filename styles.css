@@ -258,6 +258,9 @@ video::-webkit-media-controls-fullscreen-button,video::-webkit-media-controls-fu
 .shelf-row::-webkit-scrollbar{display:none}
 .shelf-item{flex:none;width:calc(100% / 3);scroll-snap-align:start}
 @media(max-width:900px){.shelf-item{width:50%}}
+/* The 22px beyond the right edge is cut off as well (only the next card's timeline dot would show there), and the
+   timeline starts 6px in so the first dot's ring isn't cut by the left edge. */
+@media(min-width:601px){.shelf-row{clip-path:inset(-30px 22px -60px 0)}.shelf-item .tl{padding-left:6px}}
 .tl{display:flex;align-items:center;gap:10px;height:30px;margin:0 0 12px;color:var(--muted);font-size:17px;font-weight:600}
 .tl i{flex:none;width:12px;height:12px;border-radius:50%;background:#c9c9c9;box-shadow:0 0 0 6px rgba(255,255,255,.12)}
 .tl span{flex:none;white-space:nowrap}
