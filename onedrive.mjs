@@ -1,6 +1,6 @@
 // Reads the library folder from the owner's OneDrive through Microsoft Graph, signed in (msauth.mjs).
 // No share link and no anonymous token: only the signed-in owner can list or play anything.
-import {accessToken,ownerDownloadUrl} from './msauth.mjs?v=89213c24';
+import {accessToken,ownerDownloadUrl} from './msauth.mjs?v=0a6fc1e1';
 const GRAPH='https://graph.microsoft.com/v1.0';
 // The library folder ("Vixen" in the owner's OneDrive). An item id survives renames and moves.
 export const LIBRARY={drive:'7425753D42513F15',id:'7425753D42513F15!sffd6a19270b64e5a8f9dd0686ece6095'};
@@ -84,7 +84,7 @@ export const durationSeconds=item=>Number(item.video?.duration)>0?Number(item.vi
 export const downloadUrl=item=>item['@content.downloadUrl']||'';
 // What the saved listing (localStorage, shown at once on the next visit) keeps of each video. Graph's full item was
 // about 6.7 KB, mostly thumbnails in every size plus links that expire anyway (1.5 million characters for 231 videos
-// on 2026-12-30, in an origin that CoFilm and StarAtlas share); this keeps only the fields the page reads.
+// on 2026-12-30, in an origin shared with other sites on joey4wong.github.io); this keeps only the fields the page reads.
 // No thumbnails: their links are signed and expire (1.4 KB each), and before the fresh listing arrives cards draw
 // from the browser's cover cache anyway (all 115 card images were blob: URLs on 2026-12-30).
 export function slimItem(f){const h=f.file?.hashes||{},hk=['quickXorHash','sha256Hash','sha1Hash'].find(k=>h[k]);

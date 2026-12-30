@@ -1,11 +1,11 @@
 // Card actions: right-click menu, favorites, download, delete with undo, toasts.
-import {S,$,debug,driveIdOf,ownerUrl,CACHE,LIST,store} from './core.mjs?v=89213c24';
-import {jm} from './library.mjs?v=89213c24';
-import {signOut,signedIn,deleteItem,restoreItem,readAppFile,readLegacyAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=89213c24';
-import {listLibrary,artKey,isVideoName,slimItem} from './onedrive.mjs?v=89213c24';
-import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=89213c24';
-import {renderShelves} from './shelf.mjs?v=89213c24';
-import {render} from './wall.mjs?v=89213c24';
+import {S,$,debug,driveIdOf,ownerUrl,CACHE,LIST,store} from './core.mjs?v=0a6fc1e1';
+import {jm} from './library.mjs?v=0a6fc1e1';
+import {signOut,signedIn,deleteItem,restoreItem,readAppFile,writeAppFile,needsSignIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently,deleteCompanions,restoreCompanions} from './msauth.mjs?v=0a6fc1e1';
+import {listLibrary,artKey,isVideoName,slimItem} from './onedrive.mjs?v=0a6fc1e1';
+import {POS_KEY,positions,savedPos,paintResume,close} from './player.mjs?v=0a6fc1e1';
+import {renderShelves} from './shelf.mjs?v=0a6fc1e1';
+import {render} from './wall.mjs?v=0a6fc1e1';
 // ---- Delete: moves the file to the OneDrive recycle bin (no confirmation). ----
 const TRASH='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CLEAR='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -67,16 +67,15 @@ export async function removeVideo(item,wrap){
     toast(e?.status===403?'This Microsoft account cannot delete files in this folder.':'Could not delete. Try again.');}
 }
 $('delNow').addEventListener('click',()=>{if(S.current)removeVideo(S.current);});
-// ---- Favorites: kept in this browser and, when signed in, in OneDrive (Apps/Ponflux/privatecinema-favorites.json; carried over once from Apps/StarAtlas). ----
+// ---- Favorites: kept in this browser and, when signed in, in OneDrive (Apps/Ponflux/privatecinema-favorites.json). ----
 export const HEART='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor"/></svg>';
 const HEART_O='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 const FAV_KEY='pc:favs:v1',FAV_FILE='privatecinema-favorites.json';
 let favSynced=false;S.favs=new Set(store.get(FAV_KEY)||[]);S.favOnly=false;
 export async function syncFavs(){if(favSynced||!signedIn())return;favSynced=true;
   try{const remote=await readAppFile(FAV_FILE);if(Array.isArray(remote?.ids)){S.favs=new Set(remote.ids);store.set(FAV_KEY,[...S.favs]);render();}
-    else{const old=await readLegacyAppFile(FAV_FILE);const ids=new Set([...S.favs,...(Array.isArray(old?.ids)?old.ids:[])]);
-      // Written even when empty: without the file every visit read Apps/Ponflux (404) and then Apps/StarAtlas again.
-      if(ids.size){S.favs=ids;store.set(FAV_KEY,[...ids]);render();}await writeAppFile(FAV_FILE,{ids:[...ids]});}}catch{favSynced=false;}}
+    // No file yet: start it with this browser's favorites.
+    else await writeAppFile(FAV_FILE,{ids:[...S.favs]});}catch{favSynced=false;}}
 async function toggleFav(item){const id=item.driveItem.id,on=!S.favs.has(id);on?S.favs.add(id):S.favs.delete(id);store.set(FAV_KEY,[...S.favs]);render();
   toast(on?`Added to favorites`:`Removed from favorites`);
   if(signedIn())writeAppFile(FAV_FILE,{ids:[...S.favs]}).catch(()=>{});}
