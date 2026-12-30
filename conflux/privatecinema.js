@@ -13,7 +13,7 @@
 var API = "https://my.microsoftpersonalcontent.com/_api/v2.0";
 var BADGER = "https://api-badgerp.svc.ms/v1.0/token";
 var BADGER_APP = "5cbed6ac-a083-4e14-b191-b4ba07653de2";
-var VERSION = "1.0.20";
+var VERSION = "1.0.21";
 var TOKEN_FILE = "https://joey4wong.github.io/PrivateCinema/conflux/token.json";
 var VIDEO_RE = /\.(mp4|m4v|mkv|mov|webm|avi|wmv|ts|m2ts|mts|flv)$/i;
 var FIELDS = "id,name,size,createdDateTime,lastModifiedDateTime,file,folder,parentReference,video,@content.downloadUrl";
@@ -232,16 +232,25 @@ async function scan(ctx, link) {
   var root = await odGet(ctx, g ? GRAPH + "/drives/" + encodeURIComponent(LIBRARY.drive) + "/items/" + encodeURIComponent(LIBRARY.id) + "/children" + GQUERY
     : API + "/shares/" + shareId(link) + "/driveitem/children" + QUERY);
   if (!root) throw fail("invalid_params", "OneDrive could not find the shared folder. Check the share link in Settings.");
-  var all = [], level = [await listFolder(ctx, root)], depth = 0;
-  while (level.length && depth < 3) {
+  // The root and four levels of subfolders, as on the website (onedrive.mjs walk). Every file inside a subfolder is
+  // tagged with the top-level subfolder it sits in (pcFolder {id, name}, any depth): Ponflux shows that subfolder as
+  // its own Home folder. Folders whose names start with "." are not read.
+  var all = [], level = [{ list: await listFolder(ctx, root), dir: null }], depth = 0;
+  while (level.length) {
     var next = [];
     for (var i = 0; i < level.length; i++) {
-      all = all.concat(level[i].files);
-      for (var k = 0; k < level[i].folders.length; k++) {
-        var f = level[i].folders[k];
+      var here = level[i];
+      for (var j = 0; j < here.list.files.length; j++) {
+        var file = here.list.files[j];
+        if (here.dir) file.pcFolder = here.dir;
+        all.push(file);
+      }
+      if (depth >= 4) continue;
+      for (var k = 0; k < here.list.folders.length; k++) {
+        var f = here.list.folders[k];
         if (/^\./.test(f.name) || !f.parentReference || !f.parentReference.driveId) continue;
         var d = await odGet(ctx, base + "/drives/" + encodeURIComponent(f.parentReference.driveId) + "/items/" + encodeURIComponent(f.id) + "/children" + query);
-        if (d) next.push(await listFolder(ctx, d));
+        if (d) next.push({ list: await listFolder(ctx, d), dir: depth === 0 ? { id: f.id, name: f.name } : here.dir });
       }
     }
     level = next; depth++;
@@ -272,6 +281,20 @@ function subsFor(list, stem, driveId) {
   return out.sort(function (a, b) { return rank(a) - rank(b); });
 }
 
+// The website's isReadyVideo (onedrive.mjs): OneDrive may list a zero-byte placeholder or a half-uploaded file during
+// an upload. Show a video once it is nonzero and committed (it has a content hash) and unchanged for 10 minutes. A
+// rename (Vixen AutoNamer) also bumps lastModifiedDateTime, so a file created more than 30 minutes ago is an old upload
+// and stays listed. Graph (Ponflux) always reports the hashes; if a share listing reports none at all, only the times
+// are checked, so Conflux never loses the whole library over a missing field.
+function isReadyVideo(v, now) {
+  if (!v || !VIDEO_RE.test(v.name) || !(v.size > 0)) return false;
+  var h = v.file && v.file.hashes;
+  if (h && !(h.quickXorHash || h.sha256Hash || h.sha1Hash)) return false;
+  var changed = Date.parse(v.lastModifiedDateTime || v.createdDateTime || ""), created = Date.parse(v.createdDateTime || "");
+  if (!isFinite(changed) && !isFinite(created)) return true; // no times in the listing: nothing to wait for
+  return (isFinite(changed) && now - changed >= 600000) || (isFinite(created) && now - created >= 1800000);
+}
+
 async function buildLibrary(ctx, link) {
   var files = await scan(ctx, link);
   var byKey = {}, catalogUrl = "", metaUrl = "", castUrl = "", avatars = {}, subFiles = {};
@@ -296,10 +319,10 @@ async function buildLibrary(ctx, link) {
     for (var k in map) { var e = map[k]; if (e && e.name && String(e.name).replace(/\.[^.]+$/, "").toLowerCase() === st) return e; }
     return null;
   }
-  var items = [];
+  var items = [], now = Date.now();
   for (var j = 0; j < files.length; j++) {
     var v = files[j];
-    if (!VIDEO_RE.test(v.name) || !(v.size > 0)) continue;
+    if (!isReadyVideo(v, now)) continue;
     var folder = (v.parentReference && v.parentReference.id) || "", stem = v.name.replace(/\.[^.]+$/, "").toLowerCase();
     var fan = byKey[folder + "/" + stem + "-fanart.jpg"] || byKey[folder + "/" + stem + "-fanart.jpeg"];
     var nfo = byKey[folder + "/" + stem + ".nfo"];
@@ -328,6 +351,7 @@ async function buildLibrary(ctx, link) {
       url: v["@content.downloadUrl"] || "",
       full: !!(c.title || s.title),
       subs: subsFor(subFiles[folder], stem, (v.parentReference && v.parentReference.driveId) || ""),
+      folder: v.pcFolder ? { id: v.pcFolder.id, name: v.pcFolder.name } : null, // top-level subfolder of the library
     });
   }
   return { at: Date.now(), v: VERSION, items: items, avatars: avatars, hidden: hidden };
@@ -460,6 +484,7 @@ function listItem(ctx, it, large) {
       size: it.size || undefined,
       seconds: it.seconds || undefined,
       format: ((it.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "").toUpperCase() || undefined,
+      folder: it.folder || undefined, // { id, name }: the top-level OneDrive subfolder it sits in (Ponflux Home folders)
     },
   };
 }
@@ -556,7 +581,7 @@ definePackage({
   description: "Your shared OneDrive video folder with landscape artwork from Vixen AutoNamer.",
   author: "joey4wong",
   icon: "film.stack",
-  version: "1.0.20", // keep in step with VERSION at the top
+  version: "1.0.21", // keep in step with VERSION at the top
   engine: 1,
   permissions: { network: ["https://joey4wong.github.io", "https://api-badgerp.svc.ms", "https://my.microsoftpersonalcontent.com", "https://graph.microsoft.com"] },
   settings: [
@@ -697,7 +722,21 @@ definePackage({
       type: "playback", id: "main", title: "PrivateCinema (OneDrive)",
       accepts: { sources: [SOURCE], mediaTypes: ["movie"] },
       sources: async function (ctx, input) {
-        var it = await findItem(ctx, input && input.ref);
+        // Signed in (Ponflux): ask Graph for this one file's link (about 0.3 s) instead of finding it in the library
+        // first. Right after launch the script's library cache is cold, and rebuilding it means listing every folder
+        // (6-10 s) before the video could start; the website's player does the same (8afc248). The library's own link
+        // is the fallback.
+        var ref = input && input.ref;
+        if (graphMode(ctx) && ref && ref.source === SOURCE && ref.id) {
+          var gi = null;
+          try { gi = await gGet(ctx, GRAPH + "/drives/" + encodeURIComponent(LIBRARY.drive) + "/items/" + encodeURIComponent(ref.id)); }
+          catch (e) {} // the library path below reports the error
+          if (gi && gi.file && VIDEO_RE.test(gi.name || "") && gi["@content.downloadUrl"]) {
+            var gdesc = [quality(gi.video, gi.name), (gi.video && gi.video.fourCC) || "", sizeText(gi.size), (gi.name.match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toUpperCase()].filter(Boolean).join(" · ");
+            return [{ id: "onedrive", name: "OneDrive", url: gi["@content.downloadUrl"], description: gdesc || undefined }];
+          }
+        }
+        var it = await findItem(ctx, ref);
         if (!it || !it.driveId) return [];
         var lib = await libraryData(ctx);
         var file = await playFile(ctx, "play:" + it.id, it.id, it, lib.at);

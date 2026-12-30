@@ -1,9 +1,9 @@
 // Player: playback, resume points, speed, volume, picture in picture, full screen and player keys.
-import {S,$,debug,ownerUrl,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=84bbe5db';
-import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=84bbe5db';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=84bbe5db';
-import {stopPreview} from './preview.mjs?v=84bbe5db';
-import {renderShelves} from './shelf.mjs?v=84bbe5db';
+import {S,$,debug,linkFor,forgetLink,typing,toggleFullscreen,withDownloadUrl,newVideo,overlay,host,store} from './core.mjs?v=d1de4136';
+import {allowedUrl,clock,nextPositions,decodeSubtitle,srtToVtt,subtitlesFor} from './lib.mjs?v=d1de4136';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=d1de4136';
+import {stopPreview} from './preview.mjs?v=d1de4136';
+import {renderShelves} from './shelf.mjs?v=d1de4136';
 // ---- Vertical volume (Chromium desktop): replaces the native horizontal slider in the native control bar. ----
 const VOL_KEY='pc:vol:v1';
 const VOL_ICON=l=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${l===0?'<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':(l>0?'<path d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')+(l>.5?'<path d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>':'')}</svg>`;
@@ -96,7 +96,7 @@ export async function play(item){
   // Signed in: ask Graph for this one file's link first (about 0.3 s). The saved listing shown right after a page load
   // has no download links, and waiting for the full OneDrive listing took 6-10+ s before the first video could start.
   // The listing's own link is only the fallback (not signed in, or Graph failed).
-  if(file){message('Loading player…');url=await ownerUrl(file)||'';if(version!==S.loadVersion)return;
+  if(file){message('Loading player…');url=await linkFor(file)||'';if(version!==S.loadVersion)return;
     if(!url){if(!downloadUrl(file)){file=await withDownloadUrl(file);if(version!==S.loadVersion)return;}url=downloadUrl(file);}}
   else url=allowedUrl(item.video);
   if(!url){message('Video source not connected yet.');return;}
@@ -110,7 +110,7 @@ export async function play(item){
       if(refreshed){message('Could not play this video. If it is not an H.264 MP4, convert it to MP4 and upload it again.');return;}
       refreshed=true;const position=el.currentTime;
       try{
-        let newUrl=await ownerUrl(file);
+        forgetLink(file.id);let newUrl=await linkFor(file);
         if(!newUrl){S.driveItems=await listLibrary();S.subs=S.driveItems.subs||S.subs;S.lastLoad=Date.now();const fresh=S.driveItems.find(x=>x.id===file.id);newUrl=fresh&&downloadUrl(fresh);}
         if(!newUrl||version!==S.loadVersion)throw new Error('Video URL unavailable');debug('video error, retrying with a fresh URL',el.error);
         el.src=newUrl;

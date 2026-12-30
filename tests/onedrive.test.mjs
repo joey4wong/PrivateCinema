@@ -40,3 +40,17 @@ test('videos in a subfolder carry the top-level subfolder; root videos and dot-f
   try{const od=await import('../onedrive.mjs');const list=await od.listLibrary();
     const by=Object.fromEntries(list.map(x=>[x.id,x.pcFolder?.name||null]));
     assert.deepEqual(by,{v1:null,v2:'Riley Reid',v3:'Riley Reid',v4:null});}finally{globalThis.fetch=real;}});
+test('the saved listing keeps only what the page reads',async()=>{
+  const {slimItem,isReadyVideo,thumbnail,durationSeconds,artKey}=await import('../onedrive.mjs');
+  const now=Date.parse('2026-12-30T15:00:00Z');
+  const full={id:'D!s1',name:'A.2020.01.01.Title.mp4',size:900,eTag:'"e1"',cTag:'c',webUrl:'https://x',createdBy:{user:{}},lastModifiedBy:{user:{}},
+    createdDateTime:'2026-12-01T00:00:00Z',lastModifiedDateTime:'2026-12-01T00:00:00Z','@content.downloadUrl':'https://dl','@microsoft.graph.downloadUrl':'https://dl',
+    file:{mimeType:'video/mp4',hashes:{quickXorHash:'q',sha256Hash:'s'}},video:{duration:61000},parentReference:{driveId:'D',id:'D!p',path:'/drive/x'},pcFolder:{id:'D!f',name:'F'},
+    thumbnails:[{id:'0',small:{url:'s'},medium:{url:'m'},large:{url:'L',width:800}}]};
+  const slim=slimItem(full);
+  assert.equal(isReadyVideo(slim,now),true);
+  assert.equal(thumbnail(slim),'L');assert.equal(durationSeconds(slim),61);assert.equal(artKey(slim),artKey(full));
+  assert.deepEqual(slim.pcFolder,{id:'D!f',name:'F'});
+  for(const k of ['@content.downloadUrl','@microsoft.graph.downloadUrl','webUrl','createdBy','cTag'])assert.equal(k in slim,false);
+  assert.ok(JSON.stringify(slim).length<JSON.stringify(full).length/2);
+});

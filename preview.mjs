@@ -1,20 +1,17 @@
 // Hover preview on covers (desktop): muted playback with a seek bar.
-import {S,ownerUrl} from './core.mjs?v=84bbe5db';
-import {clock} from './lib.mjs?v=84bbe5db';
-import {downloadUrl} from './onedrive.mjs?v=84bbe5db';
-import {savedPos} from './player.mjs?v=84bbe5db';
-import {metaOf} from './wall.mjs?v=84bbe5db';
+import {S,linkFor} from './core.mjs?v=d1de4136';
+import {clock} from './lib.mjs?v=d1de4136';
+import {downloadUrl} from './onedrive.mjs?v=d1de4136';
+import {savedPos} from './player.mjs?v=d1de4136';
+import {metaOf} from './wall.mjs?v=d1de4136';
 // ---- Hover preview on the wall (desktop only) ----
 // Rest the pointer on a cover for 0.5 s: the original file plays muted from the start, straight from OneDrive.
 // A thin bar along the bottom of the cover can be clicked or dragged to jump. Inside the bar nothing opens
 // the player; while the button is held the drag keeps going even outside the cover. Leaving the cover (not
 // dragging) stops the preview and drops the connection, so nothing keeps downloading.
 const canPreview=matchMedia('(hover:hover) and (pointer:fine)').matches;
-let pv=null;S.pvNoClick=0;const pvUrls=new Map();
-async function previewUrl(file){const hit=pvUrls.get(file.id);if(hit&&Date.now()-hit.at<30*60*1000)return hit.url;
-  let url=await ownerUrl(file);
-  if(!url)url=downloadUrl(S.driveItems.find(x=>x.id===file.id)||file);
-  if(url)pvUrls.set(file.id,{url,at:Date.now()});return url;}
+let pv=null;S.pvNoClick=0;
+async function previewUrl(file){return await linkFor(file)||downloadUrl(S.driveItems.find(x=>x.id===file.id)||file);}
 // The card whose preview is playing (wall or Continue Watching), or null.
 export const previewingCard=()=>pv?.card||null;
 export function stopPreview(){if(!pv)return;const p=pv;pv=null;clearTimeout(p.timer);clearTimeout(p.seekT);

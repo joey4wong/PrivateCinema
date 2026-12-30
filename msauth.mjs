@@ -230,7 +230,7 @@ export async function readAppFile(name){
 export async function readLegacyAppFile(name){
   const tok=await accessToken();if(!tok)return null;
   const r=await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/Apps/StarAtlas/${encodeURIComponent(name)}:/content`,{headers:{Authorization:'Bearer '+tok}});
-  if(!r.ok)return null;try{return await r.json();}catch{return null;}
+  if(r.status===404)return null;if(!r.ok)throw new Error(`Read failed (HTTP ${r.status})`);try{return await r.json();}catch{return null;}
 }
 export async function writeAppFile(name,data){
   const tok=await accessToken();if(!tok)throw Object.assign(new Error('Not signed in'),{status:401});

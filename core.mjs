@@ -1,10 +1,10 @@
 // Shared basics: DOM handles, shared state (S), localStorage store, small helpers. Imports no other app module,
 // so it is always evaluated first and its constants are safe to use at the top level of every module.
-import {detectJav,parseNamed} from './jav.mjs?v=84bbe5db';
-import {ownerDownloadUrl} from './msauth.mjs?v=84bbe5db';
-import {listLibrary,downloadUrl} from './onedrive.mjs?v=84bbe5db';
-import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=84bbe5db';
-import {makeClient,parseFilename} from './vmg.mjs?v=84bbe5db';
+import {detectJav,parseNamed} from './jav.mjs?v=d1de4136';
+import {ownerDownloadUrl} from './msauth.mjs?v=d1de4136';
+import {listLibrary,downloadUrl} from './onedrive.mjs?v=d1de4136';
+import {makeTpdbClient,parseGeneric,KEY as TPDB_KEY} from './tpdb.mjs?v=d1de4136';
+import {makeClient,parseFilename} from './vmg.mjs?v=d1de4136';
 // Shared mutable state (was top-level lets in app.js).
 export const S={};
 export const $ = id => document.getElementById(id);
@@ -15,6 +15,13 @@ export const debug=(...a)=>{if(DEBUG)console.warn('[pc]',...a);};
 // full screen of the whole player box, and the listing refresh needed when a saved item has no download URL.
 export const driveIdOf=file=>file.parentReference?.driveId||String(file.id).split('!')[0];
 export const ownerUrl=file=>ownerDownloadUrl(driveIdOf(file),file.id);
+// Graph download links kept 30 minutes per file (they work for about an hour): the hover preview and the player share
+// one, so opening a video right after its preview skips a Graph round trip (about 0.3 s). forgetLink() drops a link
+// that failed, so the next linkFor() asks Graph again.
+const links=new Map();
+export async function linkFor(file){const hit=links.get(file.id);if(hit&&Date.now()-hit.at<30*60*1000)return hit.url;
+  const url=await ownerUrl(file);if(url)links.set(file.id,{url,at:Date.now()});return url;}
+export const forgetLink=id=>links.delete(id);
 export const typing=t=>t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||!!t?.isContentEditable;
 export const toggleFullscreen=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else host.requestFullscreen?.().catch(()=>{});};
 export async function withDownloadUrl(file){if(downloadUrl(file))return file;
@@ -22,7 +29,7 @@ export async function withDownloadUrl(file){if(downloadUrl(file))return file;
   return S.driveItems.find(x=>x.id===file.id)||file;}
 export function newVideo(){const el=document.createElement('video');el.controls=true;el.setAttribute('controlslist','nodownload noplaybackrate noremoteplayback');el.playsInline=true;el.preload='metadata';return el;}
 export const grid=$('grid'),empty=$('empty'),search=$('search'),overlay=$('overlay'),host=$('playerHost');
-S.current=null;S.deleted=new Set();S.lastLoad=0;S.listing=null;S.entries=[];S.coverKey=null;S.posterUrls=[];S.player=null;S.loadVersion=0;S.source='';S.driveItems=[];S.subs={};S.metadataConnected=false;
+S.current=null;S.deleted=new Set();S.lastLoad=0;S.listing=null;S.entries=[];S.player=null;S.loadVersion=0;S.source='';S.driveItems=[];S.subs={};
 export const catalog=makeClient();
 (()=>{const m=location.hash.match(/^#tpdb=([A-Za-z0-9|_-]{20,})$/);if(m){try{localStorage.setItem(TPDB_KEY,JSON.stringify(m[1]));}catch{}history.replaceState(null,'',location.pathname+location.search);}})();
 export const tpdbKey=()=>{try{return JSON.parse(localStorage.getItem(TPDB_KEY));}catch{return null;}};

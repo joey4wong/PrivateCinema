@@ -1,18 +1,14 @@
 // Library: Microsoft sign-in gate, the OneDrive listing (Graph), cover/metadata matching (VMG, ThePornDB, JAV).
-import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=84bbe5db';
-import {syncFavs} from './actions.mjs?v=84bbe5db';
-import {pruneCovers} from './covercache.mjs?v=84bbe5db';
-import {findJavScene} from './jav.mjs?v=84bbe5db';
-import {prettyLabel,performerName,settledNames} from './lib.mjs?v=84bbe5db';
-import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=84bbe5db';
-import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo} from './onedrive.mjs?v=84bbe5db';
-import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=84bbe5db';
-import {findScene,parseFilename} from './vmg.mjs?v=84bbe5db';
-import {inApp,scheduleRender,render} from './wall.mjs?v=84bbe5db';
-function metadataFor(filename,metadata){const stem=norm(titleFromFile(filename));
-  const matches=metadata.filter(x=>{const code=norm(x.subtitle),title=norm(x.title);return (code.length>=8&&stem.includes(code))||(title.length>=12&&stem.includes(title));});
-  return matches.length===1?matches[0]:null;
-}
+import {S,$,debug,ownerUrl,catalog,tpdbKey,tpdb,javOf,javSearch,demo,norm,titleFromFile,LIST,CACHE,matchKey,store,pruneMatchCache} from './core.mjs?v=d1de4136';
+import {syncFavs} from './actions.mjs?v=d1de4136';
+import {pruneCovers} from './covercache.mjs?v=d1de4136';
+import {findJavScene} from './jav.mjs?v=d1de4136';
+import {prettyLabel,performerName,settledNames} from './lib.mjs?v=d1de4136';
+import {signedIn,signIn,openSignInWindow,signInPopup,signInFrame,canSignInSilently} from './msauth.mjs?v=d1de4136';
+import {listLibrary,SOURCE,artKey,thumbnail,imageKey,durationSeconds,isReadyVideo,slimItem} from './onedrive.mjs?v=d1de4136';
+import {findTpdbScene,parseGeneric} from './tpdb.mjs?v=d1de4136';
+import {findScene,parseFilename} from './vmg.mjs?v=d1de4136';
+import {inApp,scheduleRender,render} from './wall.mjs?v=d1de4136';
 // Japanese metadata from the folder's .cinema-meta.json (filenames no longer carry the code).
 const JAV_META='pc:jav:meta:v1';let javMeta=null;export const jm=()=>javMeta||(javMeta=store.get(JAV_META)||{}); // lazy: store is defined further down
 let coverFiles={};S.artFiles={};S.artFull={};S.artIds={};S.fresh=new Set();
@@ -109,13 +105,10 @@ async function enrich(){
 // when Microsoft needs the user to sign in again.
 export async function openLibrary(){
   S.source=SOURCE;
-  const metadata=[];
   const build=()=>{S.entries=S.driveItems.filter(file=>isReadyVideo(file)&&!S.deleted.has(file.id)).map(file=>{
-    const match=metadataFor(file.name,metadata);
-    const item={id:file.id,title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',
-      poster:match?.poster||thumbnail(file),posterType:match?.posterType||'',posterKind:match?.poster?'encrypted':'onedrive',driveItem:file,
-      fallback:{title:match?.title||titleFromFile(file.name),subtitle:match?.subtitle||'',poster:match?.poster||thumbnail(file)}};
-    if(!S.metadataConnected){const hit=cachedMatch(file);if(hit){item.match=hit;item.cached=true;if(hit.status==='matched')applyScene(item,hit.scene);}}
+    const title=titleFromFile(file.name),poster=thumbnail(file);
+    const item={id:file.id,title,subtitle:'',poster,posterKind:'onedrive',driveItem:file,fallback:{title,poster}};
+    const hit=cachedMatch(file);if(hit){item.match=hit;item.cached=true;if(hit.status==='matched')applyScene(item,hit.scene);}
     return item;
   });$('unlock').hidden=true;inApp(true);render();};
   // Signed in: show the last listing right away (without its expiring download URLs), then refresh from OneDrive.
@@ -130,13 +123,13 @@ export async function openLibrary(){
   try{S.driveItems=await S.listing;coverFiles=S.driveItems.coverUrls||{};S.artFiles=S.driveItems.artUrls||{};S.artFull=S.driveItems.artFull||{};S.artIds=S.driveItems.artIds||{};S.subs=S.driveItems.subs||{};S.fresh=new Set(S.driveItems.map(x=>x.id));await Promise.all([loadJavMeta(S.driveItems.metaUrl),loadCast(S.driveItems.castUrl)]);}
   catch(e){if(!shownCached||e?.signIn)throw e;render();return;}
   finally{S.listing=null;}S.lastLoad=Date.now();
-  store.set(LIST,{link:S.source,items:S.driveItems.map(({'@content.downloadUrl':_,'@microsoft.graph.downloadUrl':__,...rest})=>rest),artIds:S.artIds});
+  store.set(LIST,{link:S.source,items:S.driveItems.map(slimItem),artIds:S.artIds});
   build();
   pruneMatchCache(S.driveItems);
   pruneCovers(new Set([...Object.values(S.artIds).map(k=>'art|'+k),...S.driveItems.map(f=>'thumb|'+imageKey(f))]));
   if(S.afterOpen){const f=S.afterOpen;S.afterOpen=null;f();}
   syncFavs();
-  if(!S.metadataConnected)enrich();
+  enrich();
 }
 // The sign-in screen: one glass pill that sends the user to Microsoft (silently when Microsoft still knows them).
 export function showSignIn(message=''){window.hallway?.clear('sign-in screen: '+message);$('unlock').hidden=false;inApp(false);$('unlockError').textContent=message;setBusy(false);}

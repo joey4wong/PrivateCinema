@@ -1,10 +1,9 @@
 // Card images: local fanart and cached covers first, then remote candidates with fallbacks.
-import {S} from './core.mjs?v=84bbe5db';
-import {coverNow,coverUrl} from './covercache.mjs?v=84bbe5db';
-import {decryptImage} from './crypto.mjs?v=84bbe5db';
-import {allowedUrl,posterCandidates} from './lib.mjs?v=84bbe5db';
-import {localArt} from './library.mjs?v=84bbe5db';
-import {artKey,thumbnail,imageKey} from './onedrive.mjs?v=84bbe5db';
+import {S} from './core.mjs?v=d1de4136';
+import {coverNow,coverUrl} from './covercache.mjs?v=d1de4136';
+import {allowedUrl,posterCandidates} from './lib.mjs?v=d1de4136';
+import {localArt} from './library.mjs?v=d1de4136';
+import {artKey,thumbnail,imageKey} from './onedrive.mjs?v=d1de4136';
 function landscapePoster(img,item){const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w/h>=1.3)return;
   img.tried=img.tried||posterCandidates(item);const next=img.tried.shift();if(next)img.src=next;}
 function fallback(){const n=document.createElement('span');n.className='poster-fallback';n.setAttribute('aria-hidden','true');n.textContent='◈';return n;}
@@ -31,18 +30,4 @@ function showCover(item,poster){const c=cardCover(item),now=coverNow(c.key);
     if(u){const img=coverImg(item,u);img.onerror=()=>remoteImg(item,poster);poster.replaceChildren(img);}
     else if(c.remote||item.posterKind!=='onedrive')remoteImg(item,poster);});}
 export function fillPoster(item,poster){poster.append(fallback());
-  if(item.poster&&item.posterKind==='encrypted'&&S.coverKey){const img=document.createElement('img');img.alt='';img.loading='lazy';
-    img.dataset.poster=item.poster;img.dataset.type=item.posterType||'image/jpeg';
-    img.onerror=()=>{img.remove();if(!poster.querySelector('.poster-fallback'))poster.append(fallback());};
-    poster.replaceChildren(img);observer.observe(img);
-  }else if(cardCover(item)){showCover(item,poster);
-  }else if(item.poster){remoteImg(item,poster);}}
-const observer=new IntersectionObserver(async records=>{
-  for(const record of records){if(!record.isIntersecting)continue;const img=record.target;observer.unobserve(img);
-    try{const ref=img.dataset.poster;if(!/^covers\/\d{6}\.bin$/.test(ref))throw new Error('Invalid cover path');
-      const response=await fetch(`./private/${ref}`,{cache:'no-store'});if(!response.ok)throw new Error('Cover unavailable');
-      const bytes=await decryptImage(new Uint8Array(await response.arrayBuffer()),S.coverKey);
-      if(!img.isConnected)return;const url=URL.createObjectURL(new Blob([bytes],{type:img.dataset.type}));S.posterUrls.push(url);img.src=url;
-    }catch{const parent=img.parentElement;img.remove();if(parent&&!parent.querySelector('.poster-fallback'))parent.append(fallback());}
-  }
-},{rootMargin:'300px'});
+  if(cardCover(item))showCover(item,poster);else if(item.poster)remoteImg(item,poster);}

@@ -1,16 +1,16 @@
 // The wall: cards, search, filter, sort, the top nav and the Escape key.
-import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=84bbe5db';
-import {HEART,closeMenu,openMenu} from './actions.mjs?v=84bbe5db';
-import {fillPoster} from './covers.mjs?v=84bbe5db';
-import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=84bbe5db';
-import {fmtSize,performerName} from './lib.mjs?v=84bbe5db';
-import {tidyJavNames} from './library.mjs?v=84bbe5db';
-import {durationSeconds} from './onedrive.mjs?v=84bbe5db';
-import {play,paintResume,close} from './player.mjs?v=84bbe5db';
-import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=84bbe5db';
-import {renderShelves,coverSig} from './shelf.mjs?v=84bbe5db';
-import {parseGeneric} from './tpdb.mjs?v=84bbe5db';
-import {parseFilename,seconds} from './vmg.mjs?v=84bbe5db';
+import {S,$,grid,empty,search,overlay,javOf,norm,store} from './core.mjs?v=d1de4136';
+import {HEART,closeMenu,openMenu} from './actions.mjs?v=d1de4136';
+import {fillPoster} from './covers.mjs?v=d1de4136';
+import {closeTray,trayOpen,homeGroups} from './folders.mjs?v=d1de4136';
+import {fmtSize,performerName} from './lib.mjs?v=d1de4136';
+import {tidyJavNames} from './library.mjs?v=d1de4136';
+import {durationSeconds} from './onedrive.mjs?v=d1de4136';
+import {play,paintResume,close} from './player.mjs?v=d1de4136';
+import {stopPreview,attachPreview,previewingCard} from './preview.mjs?v=d1de4136';
+import {renderShelves,coverSig} from './shelf.mjs?v=d1de4136';
+import {parseGeneric} from './tpdb.mjs?v=d1de4136';
+import {parseFilename,seconds} from './vmg.mjs?v=d1de4136';
 // Pink is the unlock screen's look only; the unlocked app uses a neutral palette (html.app in styles.css).
 export function inApp(on){$('library').hidden=!on;document.documentElement.classList.toggle('app',on);
   for(const m of document.querySelectorAll('meta[name=theme-color]'))m.content=on?(m.media.includes('light')?'#f6f6f6':'#090909'):(m.media.includes('light')?'#fbf5f8':'#0b080b');}
@@ -67,8 +67,6 @@ export function render(){
     const pc=previewingCard();if(pc&&grid.contains(pc))stopPreview();
     grid.replaceChildren(...wraps);
     if(focusId)wraps.find(w=>w.dataset.id===focusId)?.querySelector('.card')?.focus({preventScroll:true});}
-  // Decrypted covers (encrypted catalog) are released once no image uses them any more.
-  S.posterUrls=S.posterUrls.filter(u=>{if(document.querySelector(`img[src="${CSS.escape(u)}"]`))return true;URL.revokeObjectURL(u);return false;});
   empty.hidden=shown.length>0||inFolder.size>0;empty.querySelector('h2').textContent=S.favOnly&&!q&&!S.filter?'No favorites yet':q||S.filter?'No results':'No videos';
   empty.querySelector('p').textContent='';
   renderShelves(q);
